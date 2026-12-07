@@ -28,6 +28,8 @@ const RARITY_LABELS = { gold: '金色', purple: '紫色', normal: '普通' };
 const RARITY_RANK = { gold: 0, purple: 1, normal: 2 };
 // 一场「进行中」超过这个时长没有新数据，就认为它已经停了
 const STALE_RUNNING_MS = 10 * 60 * 1000;
+// MaaPetit 按游戏时间换日：每天 06:00 才算第二天，[当天 06:00, 次日 06:00) 是同一个游戏日
+const GAME_DAY_START_HOUR = 6;
 
 function num(v) {
   const n = Number(v);
@@ -50,10 +52,25 @@ function modeLabel(key) {
   return MODE_LABELS[key] || key || '未知';
 }
 
-/** 本地日期键 YYYY-MM-DD（MaaPetit 的 days 用的就是本地日期） */
+/**
+ * 游戏日期键 YYYY-MM-DD，按 MaaPetit 的 06:00 换日规则。
+ * [当天 06:00, 次日 06:00) 属于同一天；06:00 之前算作前一天。
+ */
 function localDateKey(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const y = d.getFullYear();
+  const m = d.getMonth();
+  const day = d.getDate();
+  const shifted = d.getHours() < GAME_DAY_START_HOUR ? new Date(y, m, day - 1) : new Date(y, m, day);
+  return `${shifted.getFullYear()}-${p(shifted.getMonth() + 1)}-${p(shifted.getDate())}`;
+}
+
+/** ISO 时间所属的游戏日期键（06:00 换日），无效值返回 null */
+function gameDayOf(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+  return localDateKey(d);
 }
 
 function clockLabel(iso) {
@@ -124,6 +141,13 @@ function normalizeSession(s) {
     fish: allFish,
     startClock: clockSecLabel(s.started_at),
     endClock: clockSecLabel(s.ended_at),
+    startDay: gameDayOf(s.started_at),
+    endDay: gameDayOf(s.ended_at),
+    // 跨游戏日的场次：MaaPetit 整场记在开始的那个游戏日。
+    // 已结束的看结束游戏日，还在跑的看最后更新时间的游戏日。
+    crossDay:
+      !!gameDayOf(s.started_at) &&
+      gameDayOf(s.started_at) !== (gameDayOf(s.ended_at) || gameDayOf(s.updated_at) || gameDayOf(s.started_at)),
     clock: clockLabel(s.started_at),
   };
 }
@@ -357,7 +381,9 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
     dayCount: dayKeys.length,
     startDate: dayKeys[0] || null,
     endDate: dayKeys[dayKeys.length - 1] || null,
-    empty: t.catches === 0 && t.sessions === 0,
+    // 以实际会话为准：summary 偶尔滞后（刚写入的场次还没汇总），
+    // 只看 summary 会误判成「今日暂无记录」
+    empty: sessions.length === 0 && t.catches === 0 && t.sessions === 0,
     totals: { ...t, bestPerHour, activeDays: dayKeys.length, rarityGold, rarityPurple },
     raritySplit: { gold: rarityGold, purple: rarityPurple, normal: Math.max(0, t.catches - rarityGold - rarityPurple) },
     derived,
@@ -472,4 +498,5 @@ module.exports = {
   perHour,
   ratio,
   localDateKey,
+  gameDayOf,
 };

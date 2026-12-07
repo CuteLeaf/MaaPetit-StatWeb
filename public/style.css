@@ -678,6 +678,23 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+/* 游戏日换日口径提示 */
+.day-hint {
+  font-size: 10.5px;
+  color: var(--text-3);
+  padding: 3px 8px;
+  border: 1px dashed var(--line);
+  border-radius: 7px;
+  cursor: help;
+  white-space: nowrap;
+}
+.day-hint::before {
+  content: '◷';
+  margin-right: 5px;
+  font-size: 11px;
+  vertical-align: -1px;
+}
+
 /* 月份选择器 */
 
 .month-pick {
