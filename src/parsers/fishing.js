@@ -225,7 +225,7 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
   sessions.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
 
   // 今日视图换成「按场次」的横轴，避免只有一根柱子
-  const seriesMode = key === 'today' ? 'session' : 'day';
+  const seriesMode = key === 'today' || key.startsWith('day:') ? 'session' : 'day';
   if (seriesMode === 'session') {
     series.length = 0;
     for (const s of sessions.slice().reverse()) {
@@ -349,6 +349,29 @@ function buildFishingModel(raw, opts = {}) {
     all: buildScope({ key: 'all', label: '全部', dayKeys: sortedKeys, daysRaw, rarityIndex }),
   };
 
+  // 按天 / 按月各建一个视图，供日历与月份筛选使用
+  const months = [];
+  for (const date of sortedKeys) {
+    const m = date.slice(0, 7);
+    if (months[months.length - 1] !== m) months.push(m);
+    scopes[`day:${date}`] = buildScope({
+      key: `day:${date}`,
+      label: date.slice(5),
+      dayKeys: [date],
+      daysRaw,
+      rarityIndex,
+    });
+  }
+  for (const m of months) {
+    scopes[`month:${m}`] = buildScope({
+      key: `month:${m}`,
+      label: `${m.slice(0, 4)} 年 ${Number(m.slice(5, 7))} 月`,
+      dayKeys: sortedKeys.filter((d) => d.startsWith(m)),
+      daysRaw,
+      rarityIndex,
+    });
+  }
+
   // 补充「最近钓到时间」——总量里才有跨天信息
   for (const scope of Object.values(scopes)) {
     for (const f of scope.fish) {
@@ -367,6 +390,7 @@ function buildFishingModel(raw, opts = {}) {
     firstRecordedAt: totals.first_recorded_at || null,
     today,
     todayCounted: todayKeys.length > 0,
+    months,
     scopes,
     // 兼容字段：顶层即「全部」
     ...scopes.all,

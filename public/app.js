@@ -9,6 +9,7 @@ const state = {
   data: null,
   server: null,
   connected: false,
+  everConnected: false,
   refreshing: false,
   pending: false,
   lastFetchAt: null,
@@ -17,12 +18,16 @@ const state = {
   brParent: null,
   range: (() => {
     try {
-      const saved = localStorage.getItem('maapetit-range');
-      return saved === 'week' || saved === 'all' ? saved : 'today';
+      const saved = localStorage.getItem('maapetit-range') || '';
+      if (saved === 'today' || saved === 'week' || saved === 'all') return saved;
+      if (/^(day|month):\d{4}-\d{2}(-\d{2})?$/.test(saved)) return saved;
+      return 'today';
     } catch {
       return 'today';
     }
   })(),
+  calOpen: false,
+  calMonth: null,
 };
 
 /** 当前区间视图（today / week / all） */
@@ -461,15 +466,115 @@ function renderRange() {
     text = sc.empty
       ? '近 7 天没有记录'
       : `${sc.startDate ? sc.startDate.slice(5) : ''} ~ ${sc.endDate ? sc.endDate.slice(5) : ''} · ${sc.dayCount} 天 · ${fmt(sc.totals.catches)} 条`;
+  } else if (sc.key.startsWith('day:')) {
+    text = sc.empty
+      ? `${sc.key.slice(4)} 没有记录`
+      : `${sc.key.slice(4)} · ${sc.totals.sessions} 场 · ${fmt(sc.totals.catches)} 条`;
+  } else if (sc.key.startsWith('month:')) {
+    text = sc.empty
+      ? `${sc.label} 没有记录`
+      : `${sc.label} · ${sc.dayCount} 天 · ${fmt(sc.totals.catches)} 条`;
   } else {
     text = sc.empty ? '还没有任何记录' : `共 ${sc.dayCount} 天 · ${fmt(sc.totals.catches)} 条`;
   }
   setHtml(note, text);
 
   const trendLabel = $('ovTrendLabel');
-  if (trendLabel) {
-    trendLabel.textContent = sc.key === 'today' ? '今日各场渔获' : sc.key === 'week' ? '近 7 天渔获' : '全部渔获趋势';
+  if (trendLabel) trendLabel.textContent = trendTitle(sc);
+
+  const monthLabel = $('monthLabel');
+  if (monthLabel) {
+    const mk = state.calMonth || monthOfRange(state.range);
+    const [yy, mm] = mk.split('-');
+    monthLabel.textContent = `${yy} 年 ${Number(mm)} 月`;
   }
+  const prevBtn = $('monthPrev');
+  const nextBtn = $('monthNext');
+  if (prevBtn) prevBtn.disabled = !canShift(-1);
+  if (nextBtn) nextBtn.disabled = !canShift(1);
+}
+
+function trendTitle(sc) {
+  if (sc.key === 'today' || sc.key.startsWith('day:')) return '各场渔获';
+  if (sc.key.startsWith('month:')) return '本月每日渔获';
+  if (sc.key === 'week') return '近 7 天渔获';
+  return '全部渔获趋势';
+}
+
+/* ---------------- 月历 ---------------- */
+
+function canShift(delta) {
+  const f = state.data && state.data.fishing;
+  const months = (f && f.months) || [];
+  const cur = state.calMonth || monthOfRange(state.range);
+  const idx = months.indexOf(cur);
+  if (idx >= 0) return !!months[idx + delta];
+  return delta > 0 ? months.some((m) => m > cur) : months.some((m) => m < cur);
+}
+
+function gotoMonth(m) {
+  state.calMonth = m;
+  setRange(`month:${m}`);
+}
+
+function shiftMonth(delta) {
+  const f = state.data && state.data.fishing;
+  const months = (f && f.months) || [];
+  if (!months.length) return;
+  const cur = state.calMonth || monthOfRange(state.range);
+  const idx = months.indexOf(cur);
+
+  if (idx < 0) {
+    if (delta > 0) {
+      const next = months.find((m) => m > cur);
+      if (next) gotoMonth(next);
+    } else {
+      const before = months.filter((m) => m < cur);
+      if (before.length) gotoMonth(before[before.length - 1]);
+    }
+    return;
+  }
+
+  const next = months[idx + delta];
+  if (next) gotoMonth(next);
+}
+
+function renderCalendar() {
+  const el = $('calendar');
+  const f = state.data && state.data.fishing;
+  if (!el || !f) return;
+
+  const month = state.calMonth || monthOfRange(state.range);
+  const [y, m] = month.split('-').map(Number);
+  if (!y || !m) return;
+
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const firstDow = (new Date(y, m - 1, 1).getDay() + 6) % 7; // 周一为第一列
+  const todayKey = f.today;
+
+  let cells = '';
+  for (let i = 0; i < firstDow; i += 1) cells += '<span class="cal-day"></span>';
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    const key = `${month}-${String(d).padStart(2, '0')}`;
+    const sc = f.scopes[`day:${key}`];
+    const has = !!(sc && !sc.empty);
+    const cls = [
+      'cal-day',
+      has ? 'has' : '',
+      key === todayKey ? 'today' : '',
+      state.range === `day:${key}` ? 'active' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const tip = has ? ` title="${key} · ${fmt(sc.totals.catches)} 条 · ${sc.totals.sessions} 场"` : '';
+    cells += `<button type="button" class="${cls}" data-date="${key}"${tip}${has ? '' : ' disabled'}>
+      <span class="cd-num">${d}</span>${has ? `<span class="cd-val">${fmt(sc.totals.catches)}</span>` : ''}
+    </button>`;
+  }
+
+  el.innerHTML = `<div class="cal-head">${['一', '二', '三', '四', '五', '六', '日']
+    .map((d) => `<span>${d}</span>`)
+    .join('')}</div><div class="cal-grid">${cells}</div>`;
 }
 
 function renderStats() {
@@ -648,7 +753,7 @@ function renderAlerts() {
     }
   }
 
-  if (!state.connected && state.lastFetchAt) {
+  if (!state.connected && state.everConnected) {
     items.push(`<div class="alert warn"><span>·</span><div>与本地服务的实时连接已断开，正在重连…</div></div>`);
   }
 
@@ -712,7 +817,7 @@ function renderChrome() {
   const sub = $('brandSub');
   if (sub) {
     if (f) {
-      sub.textContent = `数据看板 · v${meta.version || '—'} · ${f.account}`;
+      sub.textContent = `数据看板 · v${meta.version || '—'}`;
     } else if (meta.root) {
       sub.textContent = '数据看板 · 等待统计数据';
     } else {
@@ -725,12 +830,14 @@ function renderAll() {
   renderVisibility();
   renderAlerts();
   renderRange();
+  if (state.calOpen) renderCalendar();
   renderOverview();
   renderStats();
   renderCharts();
   renderSessions();
   renderEvents();
   renderChrome();
+  renderStatus();
 }
 
 
@@ -742,8 +849,17 @@ function syncRangeButtons() {
   });
 }
 
+/** 只接受 today / week / all / month:YYYY-MM / day:YYYY-MM-DD */
+function normalizeRange(r) {
+  const v = String(r || '');
+  if (v === 'today' || v === 'week' || v === 'all') return v;
+  if (/^day:\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  if (/^month:\d{4}-\d{2}$/.test(v)) return v;
+  return 'today';
+}
+
 function setRange(range) {
-  state.range = range === 'week' || range === 'all' ? range : 'today';
+  state.range = normalizeRange(range);
   try {
     localStorage.setItem('maapetit-range', state.range);
   } catch {
@@ -753,23 +869,71 @@ function setRange(range) {
   renderAll();
 }
 
+/** 本地月份的 YYYY-MM */
+function localMonthKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** 当前区间落在哪个月 */
+function monthOfRange(range) {
+  if (range.startsWith('month:')) return range.slice(6);
+  if (range.startsWith('day:')) return range.slice(4, 11);
+  const t = state.data && state.data.fishing && state.data.fishing.today;
+  if (t) return t.slice(0, 7);
+  return localMonthKey();
+}
+
 /* ---------------- 数据通道 ---------------- */
 
 
-function setLive(mode) {
-  const dot = $('liveDot');
+/**
+ * 顶栏状态：平时显示「最新一场任务」的状态（进行中 / 已完成 / 已停止），
+ * 只有实时连接断开时才提示「已断开」。
+ */
+function renderStatus() {
+  const box = $('liveDot');
   const text = $('liveText');
-  if (!dot) return;
-  dot.classList.remove('online', 'offline');
-  if (mode === 'online') {
-    dot.classList.add('online');
-    text.textContent = '实时';
-  } else if (mode === 'offline') {
-    dot.classList.add('offline');
+  if (!box || !text) return;
+
+  box.classList.remove('running', 'done', 'idle', 'failed', 'offline');
+
+  if (!state.connected && state.lastFetchAt) {
+    box.classList.add('offline');
     text.textContent = '已断开';
-  } else {
-    text.textContent = '连接中';
+    box.title = '与本地服务的实时连接已断开，正在重连…';
+    return;
   }
+
+  const f = state.data && state.data.fishing;
+  const latest = f && Array.isArray(f.sessions) ? f.sessions[0] : null;
+  if (!latest) {
+    box.classList.add('idle');
+    text.textContent = '待开始';
+    box.title = '还没有会话记录';
+    return;
+  }
+
+  const map = {
+    running: ['running', '进行中'],
+    completed: ['done', '已完成'],
+    stopped: ['idle', '已停止'],
+    failed: ['failed', '失败'],
+  };
+  const [cls, label] = map[latest.status] || ['idle', latest.statusLabel || '未知'];
+  box.classList.add(cls);
+  text.textContent = label;
+
+  const bits = [`${latest.modeLabel}`, `${hhmmShort(latest.startedAt)} 开始`];
+  if (latest.catches) bits.push(`${fmt(latest.catches)} 条`);
+  box.title = bits.join(' · ');
+}
+
+/** 连接状态变化（SSE 事件） */
+function setLive(mode) {
+  state.connected = mode === 'online';
+  if (state.connected) state.everConnected = true;
+  renderStatus();
 }
 
 async function refresh() {
@@ -974,7 +1138,7 @@ function openDirDialog() {
 }
 
 function bindUi() {
-  ['btnDir', 'btnDir2', 'btnDir3'].forEach((id) => {
+  ['btnDir', 'btnDir3'].forEach((id) => {
     const el = $(id);
     if (el) el.addEventListener('click', openDirDialog);
   });
@@ -1049,6 +1213,36 @@ function bindUi() {
   });
   syncRangeButtons();
 
+  // 月份切换与月历
+  $('monthPrev')?.addEventListener('click', () => shiftMonth(-1));
+  $('monthNext')?.addEventListener('click', () => shiftMonth(1));
+  $('monthLabel')?.addEventListener('click', () => {
+    const m = state.calMonth || monthOfRange(state.range);
+    gotoMonth(m);
+  });
+
+  $('btnCalendar')?.addEventListener('click', () => {
+    state.calOpen = !state.calOpen;
+    const btn = $('btnCalendar');
+    const box = $('calendar');
+    btn.classList.toggle('active', state.calOpen);
+    btn.setAttribute('aria-expanded', String(state.calOpen));
+    btn.textContent = state.calOpen ? '收起' : '日历';
+    box.classList.toggle('hidden', !state.calOpen);
+    if (state.calOpen) {
+      state.calMonth = monthOfRange(state.range);
+      renderCalendar();
+    }
+  });
+
+  $('calendar')?.addEventListener('click', (ev) => {
+    const cell = ev.target.closest('.cal-day.has');
+    if (!cell) return;
+    const date = cell.dataset.date;
+    state.calMonth = date.slice(0, 7);
+    setRange(`day:${date}`);
+  });
+
   document.querySelectorAll('#miniSeg button').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#miniSeg button').forEach((b) => b.classList.toggle('active', b === btn));
@@ -1072,6 +1266,7 @@ function bindUi() {
   setInterval(() => {
     renderChrome();
     renderAlerts();
+    renderStatus();
   }, 1000);
 }
 

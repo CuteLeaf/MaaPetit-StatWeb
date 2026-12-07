@@ -255,10 +255,20 @@ body {
   white-space: nowrap;
 }
 
-.live i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+.live i { width: 6px; height: 6px; border-radius: 50%; background: var(--dot); flex: none; }
 
-.live.online { color: var(--mint); }
-.live.online i { background: var(--mint); animation: beat 2.6s var(--ease) infinite; }
+/* 顶栏状态 = 最新一场任务的状态 */
+.live.running { color: var(--mint); }
+.live.running i { background: var(--mint); animation: beat 2.6s var(--ease) infinite; }
+
+.live.done { color: var(--text-2); }
+.live.done i { background: var(--blue); }
+
+.live.idle { color: var(--text-3); }
+.live.idle i { background: var(--dot); }
+
+.live.failed { color: var(--coral); }
+.live.failed i { background: var(--coral); }
 
 .live.offline { color: var(--coral); }
 .live.offline i { background: var(--coral); }
@@ -650,6 +660,120 @@ main {
   font-size: 11.5px;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
+}
+
+/* 月份选择器 */
+
+.month-pick {
+  display: inline-flex;
+  align-items: stretch;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--chip);
+  overflow: hidden;
+}
+
+.mp-btn {
+  width: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.mp-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.mp-btn:disabled { opacity: 0.3; cursor: default; }
+
+.mp-label {
+  min-width: 104px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mp-label:hover { color: var(--mint); }
+
+/* 月历 */
+
+.calendar {
+  padding: 14px 16px 16px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  animation: rise 0.32s var(--ease) both;
+}
+
+.cal-head {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.cal-head span {
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--text-3);
+  letter-spacing: 0.04em;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 46px;
+  padding: 4px 2px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-3);
+  font-family: inherit;
+  cursor: default;
+  transition: background 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.cal-day.has { background: var(--chip); border-color: var(--line); color: var(--text-2); cursor: pointer; }
+.cal-day.has:hover { border-color: var(--line-hi); color: var(--text); background: var(--hover-soft); }
+
+.cal-day.today .cd-num { color: var(--mint); font-weight: 620; }
+
+.cal-day.active {
+  background: var(--tag-run-bg);
+  border-color: var(--tag-run-bd);
+  color: var(--tag-run-fg);
+}
+
+.cal-day.active .cd-num { color: var(--tag-run-fg); font-weight: 620; }
+
+.cd-num { font-size: 12.5px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+
+.cd-val { font-size: 9.5px; color: var(--text-3); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.cal-day.active .cd-val { color: var(--tag-run-fg); }
+
+@media (max-width: 760px) {
+  .calendar { padding: 10px 10px 12px; }
+  .cal-grid, .cal-head { gap: 4px; }
+  .cal-day { min-height: 40px; }
+  .cd-val { font-size: 9px; }
 }
 
 .mini-foot {
@@ -1107,10 +1231,19 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(4px); }
 }
 
 @media (max-width: 760px) {
-  .topbar { height: auto; padding: 10px 16px; flex-wrap: wrap; }
-  .brand-text p { max-width: 180px; }
-  .top-right { width: 100%; justify-content: space-between; }
-  .dir-chip { flex: 1; max-width: none; }
+  .topbar { height: auto; padding: 10px 14px; gap: 8px; flex-wrap: wrap; }
+  /* 副标题保留，顶栏第一行只有品牌信息，横向空间够用 */
+  .brand-text p { max-width: 240px; }
+
+  .top-right { width: 100%; gap: 6px; justify-content: space-between; }
+
+  /* 窄屏目录只保留图标，点开弹窗切换；完整路径在 tooltip 里 */
+  .dir-chip { flex: none; width: 30px; height: 30px; padding: 0; justify-content: center; }
+  .dir-chip span { display: none; }
+
+  /* 实时状态只留一个点，文字留给宽屏 */
+  .live { padding: 0 6px; }
+
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stat:nth-child(4) { border-left: 1px solid var(--line); }
   .stat:nth-child(odd) { border-left: 0; }
