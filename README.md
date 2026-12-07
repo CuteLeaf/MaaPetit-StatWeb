@@ -17,6 +17,7 @@ MaaPetit已内置Web服务自带数据统计看版，该面板停更，不保证
 - 单文件 exe（自带 Node 运行时），目标机器**不需要装任何东西**
 - 前端零外部依赖，不加载 CDN，断网可用
 - 日志增量读取 + 文件监听，MaaPetit 一边跑，面板一边更新
+- 日期口径与 MaaPetit 一致：**按游戏日 06:00 换日**（当天 06:00 至次日 06:00 算同一天），今日 / 近 7 天 / 日历均按此统计
 - 深色 / 浅色主题，默认跟随系统
 - 对 MaaPetit 目录**只读**，不写入、不修改任何文件
 
@@ -24,7 +25,7 @@ MaaPetit已内置Web服务自带数据统计看版，该面板停更，不保证
 
 ## 下载 & 运行
 
-1. 到 [Releases](../../releases) 下载 `MaaPetitStat-v1.1.4.exe`（文件名带版本号）；
+1. 到 [Releases](../../releases) 下载 `MaaPetitStat-v1.2.0.exe`（文件名带版本号）；
 2. 双击运行，**第一次会弹出文件夹选择框**，选到你的 MaaPetit 安装目录（包含 `MaaPetit.exe` 或 `config` 文件夹的那一层）即可；
 3. 选择会记在 `maapetit-stat.config.json`，下次直接读取；如果目录被移动或删除，会提示重新选择；
 4. 控制台打印访问地址，浏览器自动打开。
@@ -38,7 +39,7 @@ MaaPetit已内置Web服务自带数据统计看版，该面板停更，不保证
 也可以跳过弹窗，直接用命令行指定：
 
 ```bat
-MaaPetitStat-v1.1.4.exe --dir "D:\Tools\MaaPetit"
+MaaPetitStat-v1.2.0.exe --dir "D:\Tools\MaaPetit"
 ```
 
 > 注入 SEA blob 后 exe 的微软数字签名会失效，首次运行 SmartScreen 可能提示未知发布者，选择「更多信息 → 仍要运行」。
