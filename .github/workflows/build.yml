@@ -14,31 +14,39 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      # 仓库是 SHA-256 对象格式，actions/checkout 会以 SHA-1 初始化而失败，
+      # 用 git clone（自动匹配远端格式）代替。
+      - name: Clone repository
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
+            "https://github.com/${GITHUB_REPOSITORY}.git" src
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: npm
+          cache-dependency-path: src/package-lock.json
 
       - name: Install dependencies
+        working-directory: src
         run: npm ci
 
       - name: Build single-file exe
+        working-directory: src
         run: npm run build
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: MaaPetitStat
-          path: dist/MaaPetitStat.exe
+          path: src/dist/MaaPetitStat.exe
           if-no-files-found: error
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/MaaPetitStat.exe
+          files: src/dist/MaaPetitStat.exe
           generate_release_notes: true
