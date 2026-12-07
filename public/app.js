@@ -456,6 +456,7 @@ function renderOverview() {
 
 function renderRange() {
   const sc = currentScope();
+  syncRangeButtons();
   const note = $('rangeNote');
   if (!sc || !note) return;
   let text = '';
@@ -954,12 +955,21 @@ function renderStatus() {
   const text = $('liveText');
   if (!box || !text) return;
 
-  box.classList.remove('running', 'done', 'idle', 'failed', 'offline');
+  box.classList.remove('running', 'done', 'idle', 'failed', 'offline', 'down');
 
   if (!state.connected && state.lastFetchAt) {
     box.classList.add('offline');
     text.textContent = '已断开';
     box.title = '与本地服务的实时连接已断开，正在重连…';
+    return;
+  }
+
+  // MaaPetit 进程不在时，数据已经停止更新，优先提示这个
+  const proc = state.data && state.data.meta && state.data.meta.maaPetit;
+  if (proc && proc.running === false) {
+    box.classList.add('down');
+    text.textContent = 'MaaPetit 未运行';
+    box.title = '检测不到 MaaPetit.exe，数据已停止更新';
     return;
   }
 

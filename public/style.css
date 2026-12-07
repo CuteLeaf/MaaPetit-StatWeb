@@ -273,6 +273,10 @@ body {
 .live.offline { color: var(--coral); }
 .live.offline i { background: var(--coral); }
 
+/* MaaPetit 进程退出：数据不再更新，用灰字 + 红点提示 */
+.live.down { color: var(--text-3); }
+.live.down i { background: var(--coral); }
+
 @keyframes beat {
   0%, 100% { box-shadow: 0 0 0 0 var(--beat); }
   50% { box-shadow: 0 0 0 5px transparent; }

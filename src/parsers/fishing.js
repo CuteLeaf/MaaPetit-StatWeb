@@ -26,6 +26,8 @@ const STATUS_LABELS = {
 
 const RARITY_LABELS = { gold: '金色', purple: '紫色', normal: '普通' };
 const RARITY_RANK = { gold: 0, purple: 1, normal: 2 };
+// 一场「进行中」超过这个时长没有新数据，就认为它已经停了
+const STALE_RUNNING_MS = 10 * 60 * 1000;
 
 function num(v) {
   const n = Number(v);
@@ -127,7 +129,7 @@ function normalizeSession(s) {
 }
 
 /** 合并若干天的 summary / fish / sessions / by_mode */
-function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt = null }) {
+function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt = null, maaRunning = true }) {
   const t = {
     sessions: 0,
     completedSessions: 0,
@@ -244,13 +246,33 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
 
   // MaaPetit 偶尔不会把被中断的场次改成 stopped（ended_at 为空、status 仍是 running）。
   // 同一时刻只可能有一场在跑，所以比最新场次更早的 running 一律视为已中断。
-  if (latestStartedAt) {
+  const markStale = (s, reason) => {
+    s.status = 'stopped';
+    s.statusLabel = '已中断';
+    s.staleRunning = true;
+    if (!s.stopReason) s.stopReason = reason;
+  };
+
+  if (!maaRunning) {
+    // MaaPetit 已经不在运行，数据不会再更新，进行中的场次一律判为中断
     for (const s of sessions) {
-      if (s.status === 'running' && s.startedAt && s.startedAt < latestStartedAt) {
-        s.status = 'stopped';
-        s.statusLabel = '已中断';
-        s.staleRunning = true;
-        if (!s.stopReason) s.stopReason = '未正常结束';
+      if (s.status === 'running') markStale(s, 'MaaPetit 已退出');
+    }
+  } else {
+    // 进程在跑也不代表真在钓：用数据新鲜度判断。
+    // 钓鱼时每抛一竿都会刷新更新时间的场次，长时间不动说明这场早就停了。
+    const nowMs = Date.now();
+    for (const s of sessions) {
+      if (s.status !== 'running') continue;
+      const ts = s.updatedAt ? new Date(s.updatedAt).getTime() : 0;
+      if (!ts || nowMs - ts > STALE_RUNNING_MS) markStale(s, '长时间没有新数据');
+    }
+    // 同一时刻只可能有一场在跑，比最新场次更早的 running 也算中断
+    if (latestStartedAt) {
+      for (const s of sessions) {
+        if (s.status === 'running' && s.startedAt && s.startedAt < latestStartedAt) {
+          markStale(s, '未正常结束');
+        }
       }
     }
   }
@@ -352,6 +374,7 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
  * @param {{account?: string}} opts
  */
 function buildFishingModel(raw, opts = {}) {
+  const maaRunning = opts.maaRunning !== false;
   if (!raw || typeof raw !== 'object') throw new Error('fishing_stats JSON 结构无效');
 
   const totals = raw.totals || {};
@@ -383,9 +406,9 @@ function buildFishingModel(raw, opts = {}) {
   }
 
   const scopes = {
-    today: buildScope({ key: 'today', label: '今日', dayKeys: todayKeys, daysRaw, rarityIndex, latestStartedAt }),
-    week: buildScope({ key: 'week', label: '近 7 天', dayKeys: sortedKeys.slice(-7), daysRaw, rarityIndex, latestStartedAt }),
-    all: buildScope({ key: 'all', label: '全部', dayKeys: sortedKeys, daysRaw, rarityIndex, latestStartedAt }),
+    today: buildScope({ key: 'today', label: '今日', dayKeys: todayKeys, daysRaw, rarityIndex, latestStartedAt, maaRunning }),
+    week: buildScope({ key: 'week', label: '近 7 天', dayKeys: sortedKeys.slice(-7), daysRaw, rarityIndex, latestStartedAt, maaRunning }),
+    all: buildScope({ key: 'all', label: '全部', dayKeys: sortedKeys, daysRaw, rarityIndex, latestStartedAt, maaRunning }),
   };
 
   // 按天 / 按月各建一个视图，供日历与月份筛选使用
@@ -400,6 +423,7 @@ function buildFishingModel(raw, opts = {}) {
       daysRaw,
       rarityIndex,
       latestStartedAt,
+      maaRunning,
     });
   }
   for (const m of months) {
@@ -410,6 +434,7 @@ function buildFishingModel(raw, opts = {}) {
       daysRaw,
       rarityIndex,
       latestStartedAt,
+      maaRunning,
     });
   }
 

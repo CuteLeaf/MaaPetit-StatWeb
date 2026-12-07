@@ -6,3 +6,6 @@ maapetit-stat.config.json
 *.log
 .DS_Store
 Thumbs.db
+
+# 回退前的临时备份
+.revert-backup/

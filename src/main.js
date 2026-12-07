@@ -9,6 +9,7 @@ const readline = require('node:readline');
 const { Store } = require('./store');
 const { Updater } = require('./updater');
 const { getMaaWeb } = require('./maaweb');
+const { isMaaPetitRunning } = require('./process-watch');
 const { Monitor } = require('./watcher');
 const { createHttpServer } = require('./server');
 const { loadConfig, saveConfig, APP_DIR, isSea } = require('./config');
@@ -147,6 +148,10 @@ class App {
     saveConfig({ dir: resolved.root, port: this.port, host: this.host });
     this.printBanner(resolved);
 
+    this.refreshProcess();
+    const procTimer = setInterval(() => this.refreshProcess(), 12 * 1000);
+    if (procTimer.unref) procTimer.unref();
+
     this.refreshMaaWeb();
     const maaTimer = setInterval(() => this.refreshMaaWeb(), 30 * 1000);
     if (maaTimer.unref) maaTimer.unref();
@@ -166,6 +171,19 @@ class App {
    * 定位目录：命令行/配置里的路径有效就直接用；
    * 没配置（首次运行）或已失效，就弹选择框让用户选，选完写进配置记住。
    */
+  /** 检测 MaaPetit.exe 是否在跑；状态变化时让监控器重新计算会话状态 */
+  async refreshProcess() {
+    try {
+      const running = await isMaaPetitRunning();
+      if (this.lastProcRunning === running) return;
+      this.lastProcRunning = running;
+      if (this.monitor) this.monitor.setMaaRunning(running);
+      this.store.setMeta({ maaPetit: { running } });
+    } catch {
+      /* 查询失败就保持原状态 */
+    }
+  }
+
   /** 读取 MaaPetit（MXU）的 WebUI 设置，放进 meta 供面板显示入口 */
   async refreshMaaWeb() {
     try {
@@ -229,6 +247,7 @@ class App {
       pollMs: 4000,
     });
     if (this.monitorAccount) this.monitor.currentAccount = this.monitorAccount;
+    if (this.lastProcRunning === false) this.monitor.maaRunning = false;
     this.monitor.start();
   }
 

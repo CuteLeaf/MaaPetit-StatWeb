@@ -24,6 +24,7 @@ class Monitor {
     this.store = store;
     this.logger = logger;
     this.pollMs = pollMs;
+    this.maaRunning = true;
 
     this.fishingDir = path.join(root, 'config', 'fishing_stats');
     this.logDir = path.join(root, 'debug');
@@ -141,6 +142,17 @@ class Monitor {
   }
 
   /** 轮询兜底：fs.watch 在部分场景（原子写、网络盘）会漏事件 */
+  /** MaaPetit 进程是否在跑；状态变化时立刻重算，让「进行中」及时变成「已中断」 */
+  setMaaRunning(running) {
+    const next = running !== false;
+    if (next === this.maaRunning) return;
+    this.maaRunning = next;
+    // 强制重新读取：两个缓存标记都要清，否则 mtime 未变会直接 return
+    this.lastFishingMtime = 0;
+    this.lastFishingStamp = null;
+    this.poll();
+  }
+
   poll() {
     if (!this.running) return;
     try {
@@ -213,7 +225,7 @@ class Monitor {
     }
 
     try {
-      const model = buildFishingModel(raw, { account: path.basename(target, '.json') });
+      const model = buildFishingModel(raw, { account: path.basename(target, '.json'), maaRunning: this.maaRunning });
       model.file = target;
       this.currentAccount = model.account;
       this.lastFishingMtime = st.mtimeMs;
