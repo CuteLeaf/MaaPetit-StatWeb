@@ -1,6 +1,6 @@
 # MaaPetit StatWeb （停更）
 
-MaaPetit已内置Web服务自带数据统计看版，该面板停更，不保证后续MaaPetit版本能用~
+MaaPetit 已内置Web服务自带数据统计看版，该面板停更，不保证后续MaaPetit版本能用~
 
 ---
 
