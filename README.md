@@ -70,7 +70,8 @@ MaaPetitStat.exe --dir "D:\Tools\MaaPetit"
 几个实现细节：
 
 - 账号文件名即 `account_key`（默认 `default`），多账号时自动选 `updated_at` 最新的一份，也可用 `--account` 指定；
-- `total_gold_catches` / `total_purple_catches` 是**按鱼的稀有度**分类的条数，`total_gold_rarity_catches` 是另一维度的「金稀」计数，面板中单列展示；
+- 金色 / 紫色统一按 `totals.fish[name].rarity`（鱼的稀有度）统计，这样环形图、柱状图、鱼种标签三处数字始终一致；
+- MaaPetit 里还有一组 `gold_catches` / `purple_catches`（口径不同，同一天可能是 8 和 12），面板不使用，避免两套数字打架；
 - 日志读取带偏移量记忆，重启不会重复统计；日志被截断或轮转时自动从头读；
 - 区间数据由 `days` 按日期重新聚合，不是前端截取，所以「今日」的鱼种、稀有度、会话都是当天真实值。
 

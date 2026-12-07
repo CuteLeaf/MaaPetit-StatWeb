@@ -68,6 +68,16 @@ function normalizeSession(s) {
     .slice(0, 4)
     .map(([name, count]) => ({ name, count: num(count) }));
 
+  // 按「稀有度」口径汇总，和鱼种标签的颜色保持一致
+  let rarityGold = 0;
+  let rarityPurple = 0;
+  const fr = s.fish_rarity || {};
+  for (const [name, count] of Object.entries(s.fish || {})) {
+    const r = fr[name];
+    if (r === 'gold') rarityGold += num(count);
+    else if (r === 'purple') rarityPurple += num(count);
+  }
+
   return {
     id: s.id || s.session_id || `${s.started_at}-${s.mode}`,
     mode: s.mode || 'unknown',
@@ -83,6 +93,8 @@ function normalizeSession(s) {
     catches: num(s.catches),
     gold: num(s.gold_catches),
     purple: num(s.purple_catches),
+    rarityGold,
+    rarityPurple,
     goldRarity: num(s.gold_rarity_catches),
     newFish: num(s.new_catches),
     unidentified: num(s.unidentified_catches),
@@ -119,6 +131,9 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
   const sessions = [];
   const series = [];
   let bestPerHour = 0;
+  // 「稀有度」口径：rarity=gold/purple 的条数，与鱼种标签的颜色一致
+  let rarityGold = 0;
+  let rarityPurple = 0;
 
   for (const date of dayKeys) {
     const day = daysRaw[date];
@@ -139,9 +154,17 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
     t.timeouts += num(s.timeouts);
     t.durationSecs += num(s.duration_secs);
 
+    let dayGold = 0;
+    let dayPurple = 0;
     for (const [name, count] of Object.entries(day.fish || {})) {
-      fishCount[name] = (fishCount[name] || 0) + num(count);
+      const c = num(count);
+      fishCount[name] = (fishCount[name] || 0) + c;
+      const r = rarityIndex[name];
+      if (r === 'gold') dayGold += c;
+      else if (r === 'purple') dayPurple += c;
     }
+    rarityGold += dayGold;
+    rarityPurple += dayPurple;
 
     for (const [mode, mv] of Object.entries(s.by_mode || {})) {
       if (!byMode[mode]) {
@@ -190,8 +213,8 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
       sessions: num(s.sessions),
       casts: num(s.casts),
       catches: num(s.catches),
-      gold: num(s.gold_catches),
-      purple: num(s.purple_catches),
+      gold: dayGold,
+      purple: dayPurple,
       escaped: num(s.escaped),
       timeouts: num(s.timeouts),
       durationSecs: num(s.duration_secs),
@@ -213,8 +236,8 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
         sessions: 1,
         casts: s.casts,
         catches: s.catches,
-        gold: s.gold,
-        purple: s.purple,
+        gold: s.rarityGold,
+        purple: s.rarityPurple,
         escaped: s.escaped,
         timeouts: s.timeouts,
         durationSecs: s.durationSecs,
@@ -243,18 +266,15 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
       return { ...f, share: Math.round((f.count / total) * 1000) / 10 };
     });
 
-  const gold = t.gold;
-  const purple = t.purple;
-
   const derived = {
     hookRate: ratio(t.catches, t.casts),
     escapeRate: ratio(t.escaped, t.catches),
     timeoutRate: ratio(t.timeouts, t.casts),
     eatRate: ratio(t.eats, t.catches),
     perHour: perHour(t.catches, t.durationSecs),
-    goldRate: ratio(gold, t.catches),
-    purpleRate: ratio(purple, t.catches),
-    rareRate: ratio(gold + purple, t.catches),
+    goldRate: ratio(rarityGold, t.catches),
+    purpleRate: ratio(rarityPurple, t.catches),
+    rareRate: ratio(rarityGold + rarityPurple, t.catches),
     avgCatchPerSession: t.sessions > 0 ? Math.round(t.catches / t.sessions) : 0,
     avgSessionSecs: t.sessions > 0 ? Math.round(t.durationSecs / t.sessions) : 0,
     speciesCount: fishList.length,
@@ -264,9 +284,9 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
   };
 
   const rarity = [
-    { key: 'gold', label: '金色', count: gold },
-    { key: 'purple', label: '紫色', count: purple },
-    { key: 'normal', label: '普通', count: Math.max(0, t.catches - gold - purple) },
+    { key: 'gold', label: '金色', count: rarityGold },
+    { key: 'purple', label: '紫色', count: rarityPurple },
+    { key: 'normal', label: '普通', count: Math.max(0, t.catches - rarityGold - rarityPurple) },
   ];
 
   const modes = Object.entries(byMode).map(([mode, m]) => ({
@@ -285,7 +305,8 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
     startDate: dayKeys[0] || null,
     endDate: dayKeys[dayKeys.length - 1] || null,
     empty: t.catches === 0 && t.sessions === 0,
-    totals: { ...t, bestPerHour, activeDays: dayKeys.length },
+    totals: { ...t, bestPerHour, activeDays: dayKeys.length, rarityGold, rarityPurple },
+    raritySplit: { gold: rarityGold, purple: rarityPurple, normal: Math.max(0, t.catches - rarityGold - rarityPurple) },
     derived,
     fish: fishList,
     rarity,

@@ -16,6 +16,7 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 
 const require = createRequire(import.meta.url);
 const { Updater, compareVersions, parseVersion } = require('../src/updater.js');
+const { version: CURRENT } = require('../package.json');
 
 const base = process.argv[2] || 'http://127.0.0.1:7788';
 const root = path.resolve(import.meta.dirname, '..');
@@ -40,7 +41,7 @@ for (const [a, b, expect] of cases) {
 console.log(`  ${pass ? '✓ 全部通过' : '✗ 有失败'}，示例 v1.2.3 -> ${JSON.stringify(parseVersion('v1.2.3'))}`);
 
 console.log('\n— buildResult 判定 —');
-const probe = new Updater({ store: { setMeta() {} }, currentVersion: '1.0.0' });
+const probe = new Updater({ store: { setMeta() {} }, currentVersion: CURRENT });
 for (const tag of ['v1.0.0', 'v1.0.1', 'v1.2.0']) {
   const r = probe.buildResult(tag, 'https://example.com', null, tag);
   console.log(`  ${tag.padEnd(8)} latest=${r.latest.padEnd(6)} hasUpdate=${r.hasUpdate}`);
@@ -48,7 +49,7 @@ for (const tag of ['v1.0.0', 'v1.0.1', 'v1.2.0']) {
 
 console.log('\n— 真实 GitHub 查询 —');
 const store = { setMeta() {}, addError() {} };
-const updater = new Updater({ store, currentVersion: '1.0.0', logger: { log() {} } });
+const updater = new Updater({ store, currentVersion: CURRENT, logger: { log() {} } });
 updater.running = true;
 const result = await updater.check();
 console.log(
@@ -76,7 +77,7 @@ window.fetch = async (url, opts) => {
   if (String(url).includes('/api/state')) {
     const data = await res.clone().json();
     data.meta.update = {
-      current: '1.0.0',
+      current: CURRENT,
       latest: '1.2.0',
       hasUpdate: true,
       url: 'https://github.com/CuteLeaf/MaaPetit-StatWeb/releases/tag/v1.2.0',

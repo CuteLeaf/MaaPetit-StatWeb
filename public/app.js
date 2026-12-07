@@ -477,11 +477,13 @@ function renderStats() {
   if (!sc) return;
   const t = sc.totals;
   const d = sc.derived;
+  // 稀有度口径：与鱼种标签、稀有度环保持一致
+  const split = sc.raritySplit || { gold: t.gold, purple: t.purple };
   const items = [
     { v: fmt(t.casts), u: '次', k: '抛竿', s: `平均每场 ${fmt(Math.round(t.casts / Math.max(1, t.sessions)))} 次` },
     { v: pct(d.hookRate), u: '', k: '上钩率', s: `逃脱 ${fmt(t.escaped)} · 超时 ${fmt(t.timeouts)}` },
-    { v: fmt(t.gold), u: '条', k: '金色渔获', s: `占比 ${pct(d.goldRate)} · 金稀 ${fmt(t.goldRarity)}` },
-    { v: fmt(t.purple), u: '条', k: '紫色渔获', s: `占比 ${pct(d.purpleRate)}` },
+    { v: fmt(split.gold), u: '条', k: '金色', s: `占比 ${pct(d.goldRate)}` },
+    { v: fmt(split.purple), u: '条', k: '紫色', s: `占比 ${pct(d.purpleRate)}` },
     { v: duration(t.durationSecs), u: '', k: '累计时长', s: `平均每场 ${duration(d.avgSessionSecs)}` },
     { v: fmt(d.speciesCount), u: '种', k: '鱼种', s: `最佳 ${num1(t.bestPerHour)}/时${d.activeDays > 1 ? ` · ${d.activeDays} 天` : ''}` },
   ];
