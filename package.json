@@ -1,0 +1,40 @@
+{
+  "name": "maapetit-statweb",
+  "version": "1.0.0",
+  "description": "MaaPetit 实时数据看板：读取本地统计数据与日志，提供局域网可访问的实时面板，可打包为单文件 exe",
+  "license": "AGPL-3.0-only",
+  "author": "CuteLeaf",
+  "homepage": "https://github.com/CuteLeaf/MaaPetit-StatWeb#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CuteLeaf/MaaPetit-StatWeb.git"
+  },
+  "bugs": {
+    "url": "https://github.com/CuteLeaf/MaaPetit-StatWeb/issues"
+  },
+  "keywords": [
+    "maapetit",
+    "dashboard",
+    "realtime",
+    "nodejs",
+    "single-executable",
+    "sea",
+    "windows"
+  ],
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node src/main.js",
+    "dev": "node src/main.js --no-open",
+    "build": "node scripts/build-exe.mjs",
+    "check": "node scripts/render-check.mjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "postject": "^1.0.0-alpha.6"
+  },
+  "engines": {
+    "node": ">=20.11"
+  }
+}

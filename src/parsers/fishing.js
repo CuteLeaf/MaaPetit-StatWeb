@@ -1,0 +1,364 @@
+'use strict';
+
+/**
+ * 把 MaaPetit 的 fishing_stats JSON 转成面板模型。
+ *
+ * 原始结构：totals（全量累计）、days（按日：summary / fish / fish_rarity / sessions）。
+ * 输出结构：顶层为「全部」视图，另有 scopes.today / week / all 三个区间视图，
+ * 前端切换区间时直接用对应的 scope，不需要再算。
+ */
+
+const MODE_LABELS = {
+  coastal: '海岸钓鱼',
+  assist: '协助模式',
+  normal: '普通模式',
+  deepsea: '深海钓鱼',
+  pond: '池塘钓鱼',
+};
+
+const STATUS_LABELS = {
+  running: '进行中',
+  completed: '已完成',
+  stopped: '已停止',
+  aborted: '异常中断',
+  failed: '失败',
+};
+
+const RARITY_LABELS = { gold: '金色', purple: '紫色', normal: '普通' };
+
+function num(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function perHour(catches, durationSecs) {
+  const d = num(durationSecs);
+  if (d <= 0) return null;
+  return Math.round((num(catches) / (d / 3600)) * 10) / 10;
+}
+
+function ratio(a, b) {
+  const d = num(b);
+  if (d <= 0) return null;
+  return Math.round((num(a) / d) * 1000) / 10;
+}
+
+function modeLabel(key) {
+  return MODE_LABELS[key] || key || '未知';
+}
+
+/** 本地日期键 YYYY-MM-DD（MaaPetit 的 days 用的就是本地日期） */
+function localDateKey(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function clockLabel(iso) {
+  if (!iso) return '--:--';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '--:--';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function normalizeSession(s) {
+  const duration = num(s.duration_secs);
+  const fishes = Object.entries(s.fish || {})
+    .sort((a, b) => num(b[1]) - num(a[1]))
+    .slice(0, 4)
+    .map(([name, count]) => ({ name, count: num(count) }));
+
+  return {
+    id: s.id || s.session_id || `${s.started_at}-${s.mode}`,
+    mode: s.mode || 'unknown',
+    modeLabel: modeLabel(s.mode),
+    startedAt: s.started_at || null,
+    updatedAt: s.updated_at || null,
+    endedAt: s.ended_at || null,
+    durationSecs: duration,
+    status: s.status || 'unknown',
+    statusLabel: STATUS_LABELS[s.status] || s.status || '未知',
+    stopReason: s.stop_reason || null,
+    casts: num(s.casts),
+    catches: num(s.catches),
+    gold: num(s.gold_catches),
+    purple: num(s.purple_catches),
+    goldRarity: num(s.gold_rarity_catches),
+    newFish: num(s.new_catches),
+    unidentified: num(s.unidentified_catches),
+    eats: num(s.eats),
+    escaped: num(s.escaped),
+    timeouts: num(s.timeouts),
+    perHour: perHour(s.catches, duration),
+    hookRate: ratio(s.catches, s.casts),
+    topFish: fishes,
+    clock: clockLabel(s.started_at),
+  };
+}
+
+/** 合并若干天的 summary / fish / sessions / by_mode */
+function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
+  const t = {
+    sessions: 0,
+    completedSessions: 0,
+    casts: 0,
+    catches: 0,
+    gold: 0,
+    purple: 0,
+    goldRarity: 0,
+    newFish: 0,
+    unidentified: 0,
+    eats: 0,
+    escaped: 0,
+    timeouts: 0,
+    durationSecs: 0,
+  };
+  const fishCount = {};
+  const fishLast = {};
+  const byMode = {};
+  const sessions = [];
+  const series = [];
+  let bestPerHour = 0;
+
+  for (const date of dayKeys) {
+    const day = daysRaw[date];
+    if (!day) continue;
+    const s = day.summary || {};
+
+    t.sessions += num(s.sessions);
+    t.completedSessions += num(s.completed_sessions);
+    t.casts += num(s.casts);
+    t.catches += num(s.catches);
+    t.gold += num(s.gold_catches);
+    t.purple += num(s.purple_catches);
+    t.goldRarity += num(s.gold_rarity_catches);
+    t.newFish += num(s.new_catches);
+    t.unidentified += num(s.unidentified_catches);
+    t.eats += num(s.eats);
+    t.escaped += num(s.escaped);
+    t.timeouts += num(s.timeouts);
+    t.durationSecs += num(s.duration_secs);
+
+    for (const [name, count] of Object.entries(day.fish || {})) {
+      fishCount[name] = (fishCount[name] || 0) + num(count);
+    }
+
+    for (const [mode, mv] of Object.entries(s.by_mode || {})) {
+      if (!byMode[mode]) {
+        byMode[mode] = {
+          sessions: 0,
+          completed: 0,
+          casts: 0,
+          catches: 0,
+          gold: 0,
+          purple: 0,
+          escaped: 0,
+          timeouts: 0,
+          eats: 0,
+          newFish: 0,
+          durationSecs: 0,
+          lastRunAt: null,
+        };
+      }
+      const m = byMode[mode];
+      m.sessions += num(mv.sessions);
+      m.completed += num(mv.completed);
+      m.casts += num(mv.casts);
+      m.catches += num(mv.catches);
+      m.gold += num(mv.gold_catches);
+      m.purple += num(mv.purple_catches);
+      m.escaped += num(mv.escaped);
+      m.timeouts += num(mv.timeouts);
+      m.eats += num(mv.eats);
+      m.newFish += num(mv.new_catches);
+      m.durationSecs += num(mv.duration_secs);
+      if (mv.last_run_at && (!m.lastRunAt || mv.last_run_at > m.lastRunAt)) m.lastRunAt = mv.last_run_at;
+    }
+
+    if (Array.isArray(day.sessions)) {
+      for (const raw of day.sessions) {
+        const sess = normalizeSession(raw);
+        sessions.push(sess);
+        if (sess.perHour && sess.perHour > bestPerHour) bestPerHour = sess.perHour;
+      }
+    }
+
+    series.push({
+      key: date,
+      label: date.slice(5),
+      full: date,
+      sessions: num(s.sessions),
+      casts: num(s.casts),
+      catches: num(s.catches),
+      gold: num(s.gold_catches),
+      purple: num(s.purple_catches),
+      escaped: num(s.escaped),
+      timeouts: num(s.timeouts),
+      durationSecs: num(s.duration_secs),
+      perHour: perHour(s.catches, s.duration_secs),
+    });
+  }
+
+  sessions.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+
+  // 今日视图换成「按场次」的横轴，避免只有一根柱子
+  const seriesMode = key === 'today' ? 'session' : 'day';
+  if (seriesMode === 'session') {
+    series.length = 0;
+    for (const s of sessions.slice().reverse()) {
+      series.push({
+        key: s.id,
+        label: s.clock,
+        full: `${s.clock} · ${s.modeLabel}`,
+        sessions: 1,
+        casts: s.casts,
+        catches: s.catches,
+        gold: s.gold,
+        purple: s.purple,
+        escaped: s.escaped,
+        timeouts: s.timeouts,
+        durationSecs: s.durationSecs,
+        perHour: s.perHour,
+      });
+    }
+    if (!bestPerHour) {
+      for (const s of sessions) if (s.perHour && s.perHour > bestPerHour) bestPerHour = s.perHour;
+    }
+  }
+
+  const fishList = Object.entries(fishCount)
+    .map(([name, count]) => {
+      const rarity = rarityIndex[name] || 'normal';
+      return {
+        name,
+        count,
+        rarity,
+        rarityLabel: RARITY_LABELS[rarity] || '普通',
+        lastCaughtAt: fishLast[name] || null,
+      };
+    })
+    .sort((a, b) => b.count - a.count)
+    .map((f, i, arr) => {
+      const total = arr.reduce((a, b) => a + b.count, 0) || 1;
+      return { ...f, share: Math.round((f.count / total) * 1000) / 10 };
+    });
+
+  const gold = t.gold;
+  const purple = t.purple;
+
+  const derived = {
+    hookRate: ratio(t.catches, t.casts),
+    escapeRate: ratio(t.escaped, t.catches),
+    timeoutRate: ratio(t.timeouts, t.casts),
+    eatRate: ratio(t.eats, t.catches),
+    perHour: perHour(t.catches, t.durationSecs),
+    goldRate: ratio(gold, t.catches),
+    purpleRate: ratio(purple, t.catches),
+    rareRate: ratio(gold + purple, t.catches),
+    avgCatchPerSession: t.sessions > 0 ? Math.round(t.catches / t.sessions) : 0,
+    avgSessionSecs: t.sessions > 0 ? Math.round(t.durationSecs / t.sessions) : 0,
+    speciesCount: fishList.length,
+    dailyAvgCatches: dayKeys.length > 0 ? Math.round(t.catches / dayKeys.length) : 0,
+    durationSecs: t.durationSecs,
+    activeDays: dayKeys.length,
+  };
+
+  const rarity = [
+    { key: 'gold', label: '金色', count: gold },
+    { key: 'purple', label: '紫色', count: purple },
+    { key: 'normal', label: '普通', count: Math.max(0, t.catches - gold - purple) },
+  ];
+
+  const modes = Object.entries(byMode).map(([mode, m]) => ({
+    key: mode,
+    label: modeLabel(mode),
+    ...m,
+    perHour: perHour(m.catches, m.durationSecs),
+    hookRate: ratio(m.catches, m.casts),
+  }));
+
+  return {
+    key,
+    label,
+    seriesMode,
+    dayCount: dayKeys.length,
+    startDate: dayKeys[0] || null,
+    endDate: dayKeys[dayKeys.length - 1] || null,
+    empty: t.catches === 0 && t.sessions === 0,
+    totals: { ...t, bestPerHour, activeDays: dayKeys.length },
+    derived,
+    fish: fishList,
+    rarity,
+    modes,
+    sessions,
+    series,
+  };
+}
+
+/**
+ * @param {object} raw fishing_stats JSON
+ * @param {{account?: string}} opts
+ */
+function buildFishingModel(raw, opts = {}) {
+  if (!raw || typeof raw !== 'object') throw new Error('fishing_stats JSON 结构无效');
+
+  const totals = raw.totals || {};
+  const daysRaw = raw.days && typeof raw.days === 'object' ? raw.days : {};
+  const account = raw.account_key || opts.account || 'default';
+
+  // 稀有度索引：totals.fish 优先，其次每日的 fish_rarity
+  const rarityIndex = {};
+  for (const day of Object.values(daysRaw)) {
+    if (day && day.fish_rarity && typeof day.fish_rarity === 'object') {
+      for (const [name, r] of Object.entries(day.fish_rarity)) if (r) rarityIndex[name] = r;
+    }
+  }
+  const fishMap = totals.fish && typeof totals.fish === 'object' ? totals.fish : {};
+  for (const [name, info] of Object.entries(fishMap)) {
+    if (info && info.rarity) rarityIndex[name] = info.rarity;
+  }
+
+  const sortedKeys = Object.keys(daysRaw).sort();
+  const today = localDateKey();
+  const todayKeys = sortedKeys.includes(today) ? [today] : [];
+
+  const scopes = {
+    today: buildScope({ key: 'today', label: '今日', dayKeys: todayKeys, daysRaw, rarityIndex }),
+    week: buildScope({ key: 'week', label: '近 7 天', dayKeys: sortedKeys.slice(-7), daysRaw, rarityIndex }),
+    all: buildScope({ key: 'all', label: '全部', dayKeys: sortedKeys, daysRaw, rarityIndex }),
+  };
+
+  // 补充「最近钓到时间」——总量里才有跨天信息
+  for (const scope of Object.values(scopes)) {
+    for (const f of scope.fish) {
+      const info = fishMap[f.name];
+      if (info && info.last_caught_at) f.lastCaughtAt = info.last_caught_at;
+    }
+  }
+
+  const updatedTs = raw.updated_at ? Date.parse(raw.updated_at) : null;
+
+  return {
+    account,
+    schemaVersion: raw.schema_version || null,
+    updatedAt: raw.updated_at || null,
+    updatedTs: Number.isFinite(updatedTs) ? updatedTs : null,
+    firstRecordedAt: totals.first_recorded_at || null,
+    today,
+    todayCounted: todayKeys.length > 0,
+    scopes,
+    // 兼容字段：顶层即「全部」
+    ...scopes.all,
+  };
+}
+
+module.exports = {
+  buildFishingModel,
+  buildScope,
+  MODE_LABELS,
+  STATUS_LABELS,
+  RARITY_LABELS,
+  perHour,
+  ratio,
+  localDateKey,
+};

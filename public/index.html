@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#08090b" />
+<title>MaaPetit 数据看板</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='26' fill='%23101318'/><circle cx='50' cy='50' r='20' fill='none' stroke='%236ee7cf' stroke-width='7'/></svg>" />
+<link rel="stylesheet" href="/style.css" />
+<script>
+  // 首屏前决定主题，避免闪烁：优先上次选择，否则跟随系统
+  (function () {
+    try {
+      var saved = localStorage.getItem('maapetit-theme');
+      var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme', saved || (dark ? 'dark' : 'light'));
+    } catch (e) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  })();
+</script>
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="mark">🎣</span>
+    <div class="brand-text">
+      <h1>MaaPetit</h1>
+      <p id="brandSub">数据看板</p>
+    </div>
+  </div>
+
+  <div class="top-right">
+    <a class="update-chip hidden" id="updateChip" href="#" target="_blank" rel="noreferrer" title="发现新版本">
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 11.5V4M8 4 4.8 7.2M8 4l3.2 3.2M3 13h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>新版本 <b id="updateVersion">—</b></span>
+    </a>
+    <button class="dir-chip" id="btnDir" title="点击切换数据目录">
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M1.8 4.2h4.1l1.3 1.5h7v6.6a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1V4.2Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+      </svg>
+      <span id="dirValue">—</span>
+    </button>
+    <div class="live" id="liveDot">
+      <i></i><span id="liveText">连接中</span>
+    </div>
+    <button class="icon-btn" id="btnTheme" title="切换深色 / 浅色">
+      <svg class="i-sun" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="3.1" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M8 1.2v1.5M8 13.3v1.5M1.2 8h1.5M13.3 8h1.5M3.2 3.2l1.1 1.1M11.7 11.7l1.1 1.1M12.8 3.2l-1.1 1.1M4.3 11.7l-1.1 1.1"
+          stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      </svg>
+      <svg class="i-moon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <button class="icon-btn" id="btnRescan" title="重新读取数据">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.7M13.4 2.4v3.2h-3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <a class="icon-btn" id="linkRepo" href="https://github.com/CuteLeaf/MaaPetit-StatWeb"
+       target="_blank" rel="noreferrer" title="GitHub 仓库 · CuteLeaf/MaaPetit-StatWeb">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+      </svg>
+    </a>
+    <button class="btn-primary" id="btnDir2">选择目录</button>
+  </div>
+</header>
+
+<div class="alert-zone" id="alertZone"></div>
+
+<main>
+  <!-- 空状态 -->
+  <section class="empty hidden" id="emptyState">
+    <div class="empty-mark">◍</div>
+    <h2>还没有读到数据</h2>
+    <p id="emptyHint">请选择 MaaPetit 的安装目录</p>
+    <div class="empty-actions">
+      <button class="btn-primary" id="btnDir3">选择安装目录</button>
+    </div>
+  </section>
+
+  <div id="dashboard" class="hidden">
+    <!-- 区间筛选 -->
+    <div class="toolbar">
+      <div class="seg seg-lg" id="rangeSeg">
+        <button data-range="today" class="active">今日</button>
+        <button data-range="week">近 7 天</button>
+        <button data-range="all">全部</button>
+      </div>
+      <span class="tb-note" id="rangeNote">—</span>
+    </div>
+
+    <!-- 概览 -->
+    <section class="overview">
+      <div class="ov-left">
+        <div class="eyebrow">累计钓获</div>
+        <div class="big-number" id="bigCatches">0<small>条</small></div>
+        <div class="ov-meta" id="ovMeta"></div>
+      </div>
+      <div class="ov-right">
+        <div class="ov-head">
+          <span id="ovTrendLabel">今日各场渔获</span>
+          <em id="ovUpdated">—</em>
+        </div>
+        <div class="ov-chart" id="heroTrend"></div>
+      </div>
+    </section>
+
+    <!-- 指标条 -->
+    <section class="stats" id="statRow"></section>
+
+    <!-- 主体网格 -->
+    <section class="grid">
+      <article class="panel col-8">
+        <header class="panel-head">
+          <h2>最近会话</h2>
+          <span id="sessionNote">—</span>
+        </header>
+        <div class="table-wrap">
+          <table class="table" id="sessionTable">
+            <thead>
+              <tr>
+                <th>开始</th><th>模式</th><th class="r">时长</th><th class="r">抛竿</th>
+                <th class="r">钓获</th><th class="r">上钩率</th><th class="r">效率</th><th>状态</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel col-4">
+        <header class="panel-head">
+          <h2>实时事件</h2>
+          <span id="eventNote">—</span>
+        </header>
+        <ul class="timeline" id="eventList"></ul>
+      </article>
+      <article class="panel col-8">
+        <header class="panel-head">
+          <h2 id="dailyTitle">今日渔获</h2>
+          <span id="dailyNote">—</span>
+        </header>
+        <div class="chart" id="chartDaily"></div>
+      </article>
+
+      <article class="panel col-4">
+        <header class="panel-head">
+          <h2>稀有度</h2>
+          <span>累计 <b id="rarityTotal">0</b></span>
+        </header>
+        <div class="chart compact" id="chartRarity"></div>
+      </article>
+
+      <article class="panel col-8">
+        <header class="panel-head">
+          <h2>鱼种排行</h2>
+          <span id="fishNote">—</span>
+        </header>
+        <div class="chart" id="chartFish"></div>
+      </article>
+
+      <article class="panel col-4">
+        <header class="panel-head">
+          <h2 id="miniTitle">单场效率</h2>
+          <div class="seg" id="miniSeg">
+            <button data-view="eff" class="active">效率</button>
+            <button data-view="perf">耗时</button>
+          </div>
+        </header>
+        <div class="chart compact" id="chartMini"></div>
+        <div class="mini-foot" id="miniFoot"></div>
+      </article>
+
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="foot-left">
+    <span class="foot-label">访问</span>
+    <a id="urlLocal" href="#" target="_blank" rel="noreferrer">—</a>
+    <a id="urlLan" href="#" target="_blank" rel="noreferrer">—</a>
+    <a class="foot-repo" href="https://github.com/CuteLeaf/MaaPetit-StatWeb" target="_blank" rel="noreferrer" title="GitHub · CuteLeaf/MaaPetit-StatWeb">
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+      </svg>
+      <span>GitHub</span>
+    </a>
+  </div>
+  <div class="foot-right" id="footMeta">—</div>
+</footer>
+
+<dialog id="dirDialog">
+  <form method="dialog" class="dialog-body" id="dirForm">
+    <h2>切换数据目录</h2>
+    <p class="dialog-hint">选择包含 <code>MaaPetit.exe</code> 或 <code>config</code> 文件夹的安装目录。</p>
+    <div class="dialog-row">
+      <input id="dirInput" type="text" spellcheck="false" placeholder="E:\Games\MaaPetit" />
+      <button type="button" class="btn-ghost" id="btnNativePick" title="打开 Windows 文件夹选择框">浏览…</button>
+    </div>
+    <div class="dialog-msg" id="dirMsg"></div>
+
+    <div class="browser">
+      <div class="br-head">
+        <button type="button" class="br-up" id="brUp" title="上一级 / 回到盘符">↑</button>
+        <span class="br-path" id="brPath">此电脑</span>
+      </div>
+      <ul class="br-list" id="brList"></ul>
+    </div>
+
+    <div class="dialog-actions">
+      <button value="cancel" class="btn-ghost" id="btnCancel">取消</button>
+      <button value="apply" class="btn-primary" id="btnApply">使用此目录</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>
