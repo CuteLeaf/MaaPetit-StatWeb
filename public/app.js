@@ -18,12 +18,12 @@ const state = {
   brParent: null,
   range: (() => {
     try {
-      const saved = localStorage.getItem('maapetit-range') || '';
+      const saved = localStorage.getItem('maapetit-range-v2') || '';
       if (saved === 'today' || saved === 'week' || saved === 'all') return saved;
       if (/^(day|month):\d{4}-\d{2}(-\d{2})?$/.test(saved)) return saved;
-      return 'today';
+      return 'all';
     } catch {
-      return 'today';
+      return 'all';
     }
   })(),
   calOpen: false,
@@ -873,14 +873,19 @@ function renderChrome() {
   if (meta.watching) parts.push('文件监听运行中');
   setHtml($('footMeta'), parts.join(' · '));
 
+  // 标题后跟 MaaPetit 本体版本，副标题后跟数据看板（本项目）版本
+  const maaVer = $('brandMaaVer');
+  if (maaVer) maaVer.textContent = meta.version ? `v${meta.version}` : '';
+
   const sub = $('brandSub');
   if (sub) {
+    const appVer = server.version ? ` · v${server.version}` : '';
     if (f) {
-      sub.textContent = `数据看板 · v${meta.version || '—'}`;
+      sub.textContent = `数据看板${appVer}`;
     } else if (meta.root) {
-      sub.textContent = '数据看板 · 等待统计数据';
+      sub.textContent = `数据看板${appVer} · 等待统计数据`;
     } else {
-      sub.textContent = '数据看板 · 正在连接';
+      sub.textContent = `数据看板${appVer} · 正在连接`;
     }
   }
 }
@@ -914,13 +919,13 @@ function normalizeRange(r) {
   if (v === 'today' || v === 'week' || v === 'all') return v;
   if (/^day:\d{4}-\d{2}-\d{2}$/.test(v)) return v;
   if (/^month:\d{4}-\d{2}$/.test(v)) return v;
-  return 'today';
+  return 'all';
 }
 
 function setRange(range) {
   state.range = normalizeRange(range);
   try {
-    localStorage.setItem('maapetit-range', state.range);
+    localStorage.setItem('maapetit-range-v2', state.range);
   } catch {
     /* ignore */
   }

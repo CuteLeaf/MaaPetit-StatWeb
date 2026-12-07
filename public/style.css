@@ -200,6 +200,15 @@ body {
   letter-spacing: -0.01em;
 }
 
+.brand-ver {
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-3);
+  letter-spacing: 0;
+  vertical-align: 1px;
+}
+
 .brand-text p {
   margin: 0;
   font-size: 11px;

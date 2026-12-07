@@ -27,7 +27,7 @@
   <div class="brand">
     <span class="mark">🎣</span>
     <div class="brand-text">
-      <h1>MaaPetit</h1>
+      <h1>MaaPetit<span class="brand-ver" id="brandMaaVer"></span></h1>
       <p id="brandSub">数据看板</p>
     </div>
   </div>
@@ -95,9 +95,9 @@
     <!-- 区间筛选 -->
     <div class="toolbar">
       <div class="seg seg-lg" id="rangeSeg">
-        <button data-range="today" class="active">今日</button>
+        <button data-range="all" class="active">全部</button>
+        <button data-range="today">今日</button>
         <button data-range="week">近 7 天</button>
-        <button data-range="all">全部</button>
       </div>
       <div class="month-pick">
         <button type="button" class="mp-btn" id="monthPrev" aria-label="上个月">‹</button>
