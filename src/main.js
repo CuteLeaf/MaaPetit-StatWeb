@@ -8,6 +8,7 @@ const readline = require('node:readline');
 
 const { Store } = require('./store');
 const { Updater } = require('./updater');
+const { getMaaWeb } = require('./maaweb');
 const { Monitor } = require('./watcher');
 const { createHttpServer } = require('./server');
 const { loadConfig, saveConfig, APP_DIR, isSea } = require('./config');
@@ -146,6 +147,10 @@ class App {
     saveConfig({ dir: resolved.root, port: this.port, host: this.host });
     this.printBanner(resolved);
 
+    this.refreshMaaWeb();
+    const maaTimer = setInterval(() => this.refreshMaaWeb(), 30 * 1000);
+    if (maaTimer.unref) maaTimer.unref();
+
     if (this.args.update !== false) {
       this.updater = new Updater({ store: this.store, currentVersion: VERSION });
       this.updater.start();
@@ -161,6 +166,16 @@ class App {
    * 定位目录：命令行/配置里的路径有效就直接用；
    * 没配置（首次运行）或已失效，就弹选择框让用户选，选完写进配置记住。
    */
+  /** 读取 MaaPetit（MXU）的 WebUI 设置，放进 meta 供面板显示入口 */
+  async refreshMaaWeb() {
+    try {
+      const info = await getMaaWeb(this.boundRoot);
+      this.store.setMeta({ maaWeb: info });
+    } catch {
+      /* 读不到就算了，不影响面板 */
+    }
+  }
+
   async resolveDirectory(input, { interactive = true } = {}) {
     let result = null;
     if (input) {

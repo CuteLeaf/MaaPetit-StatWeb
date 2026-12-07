@@ -127,7 +127,7 @@ function normalizeSession(s) {
 }
 
 /** 合并若干天的 summary / fish / sessions / by_mode */
-function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
+function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt = null }) {
   const t = {
     sessions: 0,
     completedSessions: 0,
@@ -241,6 +241,19 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
   }
 
   sessions.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+
+  // MaaPetit 偶尔不会把被中断的场次改成 stopped（ended_at 为空、status 仍是 running）。
+  // 同一时刻只可能有一场在跑，所以比最新场次更早的 running 一律视为已中断。
+  if (latestStartedAt) {
+    for (const s of sessions) {
+      if (s.status === 'running' && s.startedAt && s.startedAt < latestStartedAt) {
+        s.status = 'stopped';
+        s.statusLabel = '已中断';
+        s.staleRunning = true;
+        if (!s.stopReason) s.stopReason = '未正常结束';
+      }
+    }
+  }
 
   // 今日视图换成「按场次」的横轴，避免只有一根柱子
   const seriesMode = key === 'today' || key.startsWith('day:') ? 'session' : 'day';
@@ -361,10 +374,18 @@ function buildFishingModel(raw, opts = {}) {
   const today = localDateKey();
   const todayKeys = sortedKeys.includes(today) ? [today] : [];
 
+  // 全局最新一场的开始时间：比它更早、却仍标着 running 的场次视为已中断
+  let latestStartedAt = null;
+  for (const date of sortedKeys) {
+    for (const raw of (daysRaw[date] && daysRaw[date].sessions) || []) {
+      if (raw.started_at && (!latestStartedAt || raw.started_at > latestStartedAt)) latestStartedAt = raw.started_at;
+    }
+  }
+
   const scopes = {
-    today: buildScope({ key: 'today', label: '今日', dayKeys: todayKeys, daysRaw, rarityIndex }),
-    week: buildScope({ key: 'week', label: '近 7 天', dayKeys: sortedKeys.slice(-7), daysRaw, rarityIndex }),
-    all: buildScope({ key: 'all', label: '全部', dayKeys: sortedKeys, daysRaw, rarityIndex }),
+    today: buildScope({ key: 'today', label: '今日', dayKeys: todayKeys, daysRaw, rarityIndex, latestStartedAt }),
+    week: buildScope({ key: 'week', label: '近 7 天', dayKeys: sortedKeys.slice(-7), daysRaw, rarityIndex, latestStartedAt }),
+    all: buildScope({ key: 'all', label: '全部', dayKeys: sortedKeys, daysRaw, rarityIndex, latestStartedAt }),
   };
 
   // 按天 / 按月各建一个视图，供日历与月份筛选使用
@@ -378,6 +399,7 @@ function buildFishingModel(raw, opts = {}) {
       dayKeys: [date],
       daysRaw,
       rarityIndex,
+      latestStartedAt,
     });
   }
   for (const m of months) {
@@ -387,6 +409,7 @@ function buildFishingModel(raw, opts = {}) {
       dayKeys: sortedKeys.filter((d) => d.startsWith(m)),
       daysRaw,
       rarityIndex,
+      latestStartedAt,
     });
   }
 

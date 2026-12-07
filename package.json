@@ -1,6 +1,6 @@
 {
   "name": "maapetit-statweb",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "MaaPetit 实时数据看板：读取本地统计数据与日志，提供局域网可访问的实时面板，可打包为单文件 exe",
   "license": "AGPL-3.0-only",
   "author": "CuteLeaf",

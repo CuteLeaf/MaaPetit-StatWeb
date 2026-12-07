@@ -844,6 +844,24 @@ function renderChrome() {
     }
   }
 
+  // MaaPetit（MXU）的 WebUI 入口：配置里启用了才显示
+  const web = meta.maaWeb;
+  const webLink = $('linkMaaWeb');
+  if (webLink) {
+    const on = !!(web && web.enabled && (web.actualPort || web.port));
+    webLink.classList.toggle('hidden', !on);
+    if (on) {
+      const port = web.actualPort || web.port;
+      const loopback = /^(127\.0\.0\.1|localhost|::1|\[::1\])$/.test(location.hostname);
+      const host = loopback ? '127.0.0.1' : location.hostname;
+      webLink.href = `http://${host}:${port}/`;
+      webLink.title = web.reachable
+        ? `打开 MaaPetit 网页版（${host}:${port}）`
+        : `MaaPetit 网页版已启用，但 ${host}:${port} 暂无响应`;
+      webLink.classList.toggle('warn', !web.reachable);
+    }
+  }
+
   setHtml($('dirValue'), shortDirLabel(meta.root, meta.version));
   const chip = $('btnDir');
   if (chip) chip.title = meta.root ? `当前：${meta.root}（点击切换）` : '点击选择数据目录';

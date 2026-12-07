@@ -317,6 +317,9 @@ a.icon-btn { text-decoration: none; }
 .update-chip svg { flex: none; }
 
 .icon-btn:hover { background: var(--hover); color: var(--text); }
+
+/* MaaPetit 网页版入口：服务没响应时弱化显示 */
+.icon-btn.warn { color: var(--text-3); opacity: 0.5; }
 .icon-btn:disabled { opacity: 0.4; cursor: default; }
 
 /* 暗色下显示太阳（点击切到亮色），亮色下显示月亮 */
