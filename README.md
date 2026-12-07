@@ -1,4 +1,8 @@
-# MaaPetit StatWeb
+# MaaPetit StatWeb （停更）
+
+MaaPetit已内置Web服务自带数据统计看版，该面板停更，不保证后续MaaPetit版本能用~
+
+---
 
 **MaaPetit 的实时数据看板** —— 读取 [MaaPetit](https://github.com/architect9331/MaaPetit)（《星布谷地》/ Petit Planet 自动化小助手）在本机写下的统计数据与运行日志，实时汇总成可视化面板，并起一个局域网可访问的 Web 服务，手机、平板连同一 Wi-Fi 就能看进度。
 
