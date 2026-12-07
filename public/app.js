@@ -302,43 +302,24 @@ function rarityChart(el, rarity, total) {
   </svg><div class="legend">${legend}</div>`;
 }
 
-/** 鱼种排行：全部鱼种，数量多时自动分列 */
-function fishChart(el, fish) {
+/** 鱼种排行：标签形式，按次数降序 */
+function fishTags(fish) {
   const items = fish || [];
   if (!items.length) return emptyChart('该区间还没有鱼种记录');
 
-  const W = measure(el, 660);
-  const cols = items.length <= 12 ? 1 : items.length <= 30 ? 2 : 3;
-  const perCol = Math.ceil(items.length / cols);
-  const rowH = 20;
-  const H = perCol * rowH + 4;
-  const gap = 30;
-  const colW = (W - gap * (cols - 1)) / cols;
-  const nameW = Math.min(76, Math.round(colW * 0.3));
-  const valW = 30;
-  const barMax = Math.max(18, colW - nameW - valW - 6);
-  const max = Math.max(...items.map((f) => f.count)) || 1;
+  const tags = items
+    .map((f) => {
+      const rarity = f.rarity || 'normal';
+      const meta = RARITY[rarity] || RARITY.normal;
+      const bits = [`${f.name} · ${fmt(f.count)} 条（${meta.label}`];
+      if (f.share) bits.push(` · ${f.share}%`);
+      bits.push('）');
+      if (f.lastCaughtAt) bits.push(` · 最近 ${hhmm(f.lastCaughtAt)}`);
+      return `<span class="fish-tag ${rarity}" title="${esc(bits.join(''))}"><i></i><span>${esc(f.name)}</span><b>${fmt(f.count)}</b></span>`;
+    })
+    .join('');
 
-  let rows = '';
-  items.forEach((f, i) => {
-    const col = Math.floor(i / perCol);
-    const row = i % perCol;
-    const ox = col * (colW + gap);
-    const y = row * rowH + 3;
-    const w = Math.max(3, (f.count / max) * barMax);
-    const color = (RARITY[f.rarity] || RARITY.normal).color;
-    const label = f.name.length > 5 ? `${f.name.slice(0, 5)}…` : f.name;
-    const tip = `${f.name} · ${fmt(f.count)} 条（${(RARITY[f.rarity] || RARITY.normal).label}${f.share ? ` · ${f.share}%` : ''}）${f.lastCaughtAt ? `\n最近 ${hhmm(f.lastCaughtAt)}` : ''}`;
-
-    rows += `<g>
-      <title>${esc(tip)}</title>
-      <text x="${(ox + nameW - 9).toFixed(1)}" y="${(y + 12).toFixed(1)}" text-anchor="end" fill="${C.text2}" font-size="10.5">${esc(label)}</text>
-      <rect x="${(ox + nameW).toFixed(1)}" y="${(y + 3.5).toFixed(1)}" width="${barMax.toFixed(1)}" height="7" fill="${C.track}" rx="3.5"/>
-      <rect x="${(ox + nameW).toFixed(1)}" y="${(y + 3.5).toFixed(1)}" width="${w.toFixed(1)}" height="7" fill="${color}" opacity="${f.rarity === 'normal' ? 0.78 : 0.92}" rx="3.5"/>
-      <text x="${(ox + colW).toFixed(1)}" y="${(y + 12).toFixed(1)}" text-anchor="end" fill="${C.text}" font-size="10.5" font-weight="560">${fmt(f.count)}</text>
-    </g>`;
-  });
-  return `${svgOpen(W, H)}${rows}</svg>`;
+  return `<div class="fish-tags">${tags}</div>`;
 }
 
 /** 单场效率折线 */
@@ -528,7 +509,7 @@ function renderCharts() {
     emptyText: sc.key === 'today' ? '今日还没有渔获，试试切换到近 7 天' : '该区间还没有渔获',
   }));
   setHtml($('chartRarity'), rarityChart($('chartRarity'), sc.rarity, sc.totals.catches));
-  setHtml($('chartFish'), fishChart($('chartFish'), sc.fish));
+  setHtml($('chartFish'), fishTags(sc.fish));
   renderMini();
 
   setHtml($('rarityTotal'), fmt(sc.totals.catches));
@@ -672,6 +653,16 @@ function renderAlerts() {
   setHtml(zone, items.join(''));
 }
 
+/** 目录只显示名字 + 版本，完整路径放 tooltip：MaaPetit-v0.1.11-win-x86_64 -> MaaPetit v0.1.18 */
+function shortDirLabel(root, version) {
+  if (!root) return '未选择';
+  const base = String(root).split(/[\\/]/).filter(Boolean).pop() || String(root);
+  const m = base.match(/^(.*?)[-_ ]+v?(\d+\.\d+\.\d+)/i);
+  const name = m && m[1] ? m[1] : base;
+  const ver = version || (m ? m[2] : null);
+  return ver ? `${name} v${ver}` : name;
+}
+
 function renderChrome() {
   const server = state.server || (state.data && state.data.server) || {};
   const meta = (state.data && state.data.meta) || {};
@@ -706,7 +697,7 @@ function renderChrome() {
     }
   }
 
-  setHtml($('dirValue'), meta.root || '未选择');
+  setHtml($('dirValue'), shortDirLabel(meta.root, meta.version));
   const chip = $('btnDir');
   if (chip) chip.title = meta.root ? `当前：${meta.root}（点击切换）` : '点击选择数据目录';
 
