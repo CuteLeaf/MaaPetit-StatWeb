@@ -6,6 +6,10 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1f6feb)](#)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520.11-339933)](#)
 
+<p align="center">
+  <img src="docs/images/dashboard.png" width="880" alt="MaaPetit StatWeb 数据看板">
+</p>
+
 - 单文件 exe（自带 Node 运行时），目标机器**不需要装任何东西**
 - 前端零外部依赖，不加载 CDN，断网可用
 - 日志增量读取 + 文件监听，MaaPetit 一边跑，面板一边更新
