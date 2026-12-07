@@ -880,6 +880,7 @@ main {
 }
 
 .table th.r, .table td.r { text-align: right; }
+.table th.c, .table td.c { text-align: center; }
 
 .table td {
   padding: 8px 10px;
@@ -891,6 +892,118 @@ main {
 .table tbody tr { transition: background 0.14s var(--ease); }
 .table tbody tr:hover td { background: var(--hover-soft); color: var(--text); }
 .table tbody tr:last-child td { border-bottom: 0; }
+
+/* 会话行：可点击展开本场收获 */
+
+.table tbody tr.sess-row { cursor: pointer; }
+
+/* 状态标签跟在模式名后面，紧凑一点 */
+.sess-mode .tag {
+  margin-left: 7px;
+  padding: 1px 6px;
+  font-size: 10px;
+  vertical-align: 1px;
+}
+
+.sess-caret {
+  display: inline-block;
+  width: 11px;
+  margin-right: 3px;
+  color: var(--text-3);
+  font-size: 9px;
+  line-height: 1;
+  transition: transform 0.18s var(--ease), color 0.18s var(--ease);
+}
+
+.table tbody tr.sess-row.open .sess-caret { transform: rotate(90deg); color: var(--mint); }
+.table tbody tr.sess-row.open td { background: var(--hover-soft); }
+
+.table tbody tr.sess-detail td {
+  padding: 2px 12px 15px;
+  background: var(--hover-soft);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  white-space: normal;
+}
+
+.sd-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.sd-range { color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.sd-mode,
+.sd-stop {
+  padding: 1px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--chip);
+  font-size: 10.5px;
+}
+
+.sd-mode { color: var(--text); }
+.sd-stop { color: var(--text-3); }
+
+.sd-main { color: var(--text); }
+.sd-main b { font-weight: 620; }
+
+.sd-line.sub { padding-top: 0; color: var(--text-3); }
+.sd-gold { color: var(--gold); }
+.sd-purple { color: var(--purple); }
+
+.sd-fish {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 7px;
+}
+
+.sf-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.sf-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--mint);
+}
+
+.sf-tag.gold i { background: var(--gold); }
+.sf-tag.purple i { background: var(--purple); }
+
+.sf-tag b {
+  font-weight: 620;
+  font-size: 11px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-tag.gold b { color: var(--gold); }
+.sf-tag.purple b { color: var(--purple); }
+
+.sf-more {
+  align-self: center;
+  font-size: 10.5px;
+  color: var(--text-3);
+}
 .table td b { color: var(--text); font-weight: 620; }
 
 .tag {

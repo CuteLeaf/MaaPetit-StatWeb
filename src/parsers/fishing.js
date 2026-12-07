@@ -25,6 +25,7 @@ const STATUS_LABELS = {
 };
 
 const RARITY_LABELS = { gold: '金色', purple: '紫色', normal: '普通' };
+const RARITY_RANK = { gold: 0, purple: 1, normal: 2 };
 
 function num(v) {
   const n = Number(v);
@@ -61,6 +62,15 @@ function clockLabel(iso) {
   return `${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** HH:MM:SS，用于会话展开里的起止时间 */
+function clockSecLabel(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
 function normalizeSession(s) {
   const duration = num(s.duration_secs);
   const fishes = Object.entries(s.fish || {})
@@ -77,6 +87,11 @@ function normalizeSession(s) {
     if (r === 'gold') rarityGold += num(count);
     else if (r === 'purple') rarityPurple += num(count);
   }
+
+  // 完整鱼种清单（展开详情时展示，按数量降序）
+  const allFish = Object.entries(s.fish || {})
+    .map(([name, count]) => ({ name, count: num(count), rarity: fr[name] || 'normal' }))
+    .sort((a, b) => RARITY_RANK[a.rarity] - RARITY_RANK[b.rarity] || b.count - a.count);
 
   return {
     id: s.id || s.session_id || `${s.started_at}-${s.mode}`,
@@ -104,6 +119,9 @@ function normalizeSession(s) {
     perHour: perHour(s.catches, duration),
     hookRate: ratio(s.catches, s.casts),
     topFish: fishes,
+    fish: allFish,
+    startClock: clockSecLabel(s.started_at),
+    endClock: clockSecLabel(s.ended_at),
     clock: clockLabel(s.started_at),
   };
 }
@@ -260,7 +278,7 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex }) {
         lastCaughtAt: fishLast[name] || null,
       };
     })
-    .sort((a, b) => b.count - a.count)
+    .sort((a, b) => RARITY_RANK[a.rarity] - RARITY_RANK[b.rarity] || b.count - a.count)
     .map((f, i, arr) => {
       const total = arr.reduce((a, b) => a + b.count, 0) || 1;
       return { ...f, share: Math.round((f.count / total) * 1000) / 10 };

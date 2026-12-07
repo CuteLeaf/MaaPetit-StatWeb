@@ -28,6 +28,7 @@ const state = {
   })(),
   calOpen: false,
   calMonth: null,
+  openSessions: new Set(),
 };
 
 /** 当前区间视图（today / week / all） */
@@ -680,19 +681,58 @@ function renderSessions() {
       s.status === 'running' ? 'running' : s.status === 'completed' ? 'completed' : s.status === 'failed' ? 'failed' : 'stopped';
     return `<span class="tag ${cls}">${esc(s.statusLabel)}</span>`;
   };
+
   tbody.innerHTML = rows
-    .map(
-      (s) => `<tr title="${esc(s.stopReason ? `停止原因：${s.stopReason}` : '')}">
-        <td>${esc(hhmm(s.startedAt))}</td>
-        <td>${esc(s.modeLabel)}</td>
-        <td class="r">${duration(s.durationSecs, true)}</td>
-        <td class="r">${fmt(s.casts)}</td>
-        <td class="r"><b>${fmt(s.catches)}</b></td>
-        <td class="r">${pct(s.hookRate)}</td>
-        <td class="r">${num1(s.perHour)}</td>
-        <td>${tagOf(s)}</td>
-      </tr>`,
-    )
+    .map((s) => {
+      const open = state.openSessions.has(s.id);
+      const range = s.startClock
+        ? `${s.startClock}${s.endClock ? ` – ${s.endClock}` : s.status === 'running' ? ' – 进行中' : ''}`
+        : hhmm(s.startedAt);
+
+      const bits = [];
+      if (s.rarityGold) bits.push(`<span class="sd-gold">金色 ${fmt(s.rarityGold)} 条</span>`);
+      if (s.rarityPurple) bits.push(`<span class="sd-purple">紫色 ${fmt(s.rarityPurple)} 条</span>`);
+      if (s.newFish) bits.push(`<span>新鱼 ${fmt(s.newFish)} 种</span>`);
+      if (s.escaped) bits.push(`<span>跑鱼 ${fmt(s.escaped)} 次</span>`);
+      if (s.timeouts) bits.push(`<span>超时 ${fmt(s.timeouts)} 次</span>`);
+
+      const all = s.fish || [];
+      const shown = all.slice(0, 26);
+      const fishTags = shown
+        .map(
+          (f) => `<span class="sf-tag ${f.rarity}"><i></i>${esc(f.name)} <b>×${fmt(f.count)}</b></span>`,
+        )
+        .join('');
+      const more = all.length > shown.length ? `<span class="sf-more">等 ${all.length} 种</span>` : '';
+
+      const detail = `<tr class="sess-detail${open ? '' : ' hidden'}" data-detail="${esc(s.id)}">
+        <td colspan="8">
+          <div class="sd-line">
+            <span class="sd-range">${esc(range)}</span>
+            <span class="sd-mode">${esc(s.modeLabel)}</span>
+            <span class="sd-main">钓获 <b>${fmt(s.catches)}</b> 条 / 抛竿 <b>${fmt(s.casts)}</b> 次</span>
+            ${s.stopReason ? `<span class="sd-stop">${esc(s.stopReason)}</span>` : ''}
+          </div>
+          <div class="sd-line sub">
+            <span>耗时 ${duration(s.durationSecs)}</span>
+            <span>效率 ${num1(s.perHour)} 条/小时</span>
+            ${bits.join('')}
+          </div>
+          <div class="sd-fish">${fishTags || '<span class="sf-more">本场没有鱼种记录</span>'}${more}</div>
+        </td>
+      </tr>`;
+
+      return `<tr class="sess-row${open ? ' open' : ''}" data-id="${esc(s.id)}" title="点击查看本场收获">
+        <td><span class="sess-caret">▸</span>${esc(hhmm(s.startedAt))}</td>
+        <td class="sess-mode">${esc(s.modeLabel)}${tagOf(s)}</td>
+        <td class="c">${duration(s.durationSecs, true)}</td>
+        <td class="c">${fmt(s.casts)}</td>
+        <td class="c"><b>${fmt(s.catches)}</b></td>
+        <td class="c">${s.escaped ? fmt(s.escaped) : 0}</td>
+        <td class="c">${pct(s.hookRate)}</td>
+        <td class="c">${num1(s.perHour)}</td>
+      </tr>${detail}`;
+    })
     .join('');
   setHtml($('sessionNote'), `${sc.totals.sessions} 场 · 完成 ${sc.totals.completedSessions}`);
 }
@@ -1241,6 +1281,20 @@ function bindUi() {
     const date = cell.dataset.date;
     state.calMonth = date.slice(0, 7);
     setRange(`day:${date}`);
+  });
+
+  // 点会话行展开本场收获
+  $('sessionTable')?.addEventListener('click', (ev) => {
+    const row = ev.target.closest('tr.sess-row');
+    if (!row) return;
+    const id = row.dataset.id;
+    if (!id) return;
+    const detail = row.nextElementSibling;
+    if (!detail || !detail.classList.contains('sess-detail')) return;
+    const opened = row.classList.toggle('open');
+    detail.classList.toggle('hidden', !opened);
+    if (opened) state.openSessions.add(id);
+    else state.openSessions.delete(id);
   });
 
   document.querySelectorAll('#miniSeg button').forEach((btn) => {
