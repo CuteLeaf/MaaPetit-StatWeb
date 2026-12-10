@@ -5,14 +5,18 @@ const path = require('node:path');
 const { StringDecoder } = require('node:string_decoder');
 const { buildFishingModel, localDateKey } = require('./parsers/fishing');
 const { parseLine } = require('./parsers/textlog');
+const { parseMessageLine } = require('./parsers/messages');
 const { buildPerfModel } = require('./parsers/performance');
 const { statSafe, readJson } = require('./utils');
 
 const LOG_FILE_RE = /^\d{4}-\d{2}-\d{2}-\d+\.log$/i;
+const MESSAGE_FILE_RE = /^\d{8}-\d+\.log$/i;
 const PERF_FILE_RE = /^\d{8}-\d{6}.*\.json$/i;
 
 const INITIAL_LOG_BYTES = 96 * 1024; // 首次读取每个日志的尾部大小
 const INITIAL_LOG_FILES = 3; // 首次回填的日志文件数
+const INITIAL_MSG_BYTES = 128 * 1024; // 首次读取每个 messages 日志的尾部大小
+const INITIAL_MSG_FILES = 3; // 首次回填的 messages 文件数
 const PERF_KEEP = 240;
 
 /**
@@ -28,6 +32,7 @@ class Monitor {
 
     this.fishingDir = path.join(root, 'config', 'fishing_stats');
     this.logDir = path.join(root, 'debug');
+    this.messagesDir = path.join(root, 'debug', 'messages');
     this.perfDir = path.join(root, 'logs', 'performance');
 
     this.watchers = [];
@@ -37,6 +42,8 @@ class Monitor {
 
     /** @type {Map<string, {offset:number, mtime:number}>} */
     this.logState = new Map();
+    /** @type {Map<string, {offset:number, mtime:number}>} messages 日志读取偏移 */
+    this.msgState = new Map();
     /** @type {Map<string, string>} 日志待拼接的不完整行 */
     this.logPending = new Map();
     /** @type {Map<string, number>} 已解析的性能文件 mtime */
@@ -64,10 +71,12 @@ class Monitor {
     // 初次扫描
     this.scanFishing({ initial: true });
     this.scanLogs({ initial: true });
+    this.scanMessages({ initial: true });
     this.scanPerformance({ initial: true });
 
     this.watchDir(this.fishingDir, 'fishing');
     this.watchDir(this.logDir, 'log');
+    this.watchDir(this.messagesDir, 'messages');
     this.watchDir(this.perfDir, 'perf');
 
     this.pollTimer = setInterval(() => this.poll(), this.pollMs);
@@ -98,10 +107,12 @@ class Monitor {
     const parts = {
       fishing: statSafe(this.fishingDir),
       log: statSafe(this.logDir),
+      messages: statSafe(this.messagesDir),
       perf: statSafe(this.perfDir),
     };
     this.status('fishing', !!parts.fishing, parts.fishing ? this.fishingDir : '缺少 config/fishing_stats');
     this.status('log', !!parts.log, parts.log ? this.logDir : '缺少 debug 目录');
+    this.status('messages', !!parts.messages, parts.messages ? this.messagesDir : '缺少 debug/messages');
     this.status('perf', !!parts.perf, parts.perf ? this.perfDir : '缺少 logs/performance');
 
     if (!parts.fishing && !parts.log && !parts.perf) {
@@ -127,6 +138,7 @@ class Monitor {
             try {
               if (kind === 'fishing') this.scanFishing();
               else if (kind === 'log') this.scanLogs();
+              else if (kind === 'messages') this.scanMessages();
               else this.scanPerformance();
             } catch (err) {
               this.store.addError(`监听回调失败（${kind}）：${err.message}`, 'monitor');
@@ -158,6 +170,7 @@ class Monitor {
     try {
       this.scanFishing();
       this.scanLogs();
+      this.scanMessages();
       this.scanPerformance();
       this.store.setMeta({ lastScanAt: new Date().toISOString() });
     } catch (err) {
@@ -319,11 +332,88 @@ class Monitor {
     this.store.counters.logFiles = logs.length;
   }
 
+  /** debug/messages/*.log：MaaPetit 任务运行时的详细步骤日志（JSON Lines） */
+  listMessageFiles() {
+    try {
+      return fs
+        .readdirSync(this.messagesDir)
+        .filter((f) => MESSAGE_FILE_RE.test(f))
+        .map((f) => {
+          const full = path.join(this.messagesDir, f);
+          const st = statSafe(full);
+          return { file: full, name: f, mtime: st ? st.mtimeMs : 0, size: st ? st.size : 0 };
+        })
+        .sort((a, b) => b.mtime - a.mtime);
+    } catch {
+      return [];
+    }
+  }
+
+  scanMessages({ initial = false } = {}) {
+    const files = this.listMessageFiles();
+    if (files.length === 0) {
+      if (initial) this.status('messages', false, '还没有 messages 日志（任务运行后生成）');
+      return;
+    }
+
+    const backfillSet = new Set(files.slice(0, INITIAL_MSG_FILES).map((f) => f.file));
+    const batch = [];
+
+    for (const item of files) {
+      const known = this.msgState.get(item.file);
+      if (!known) {
+        if (initial) {
+          if (!backfillSet.has(item.file)) {
+            this.msgState.set(item.file, { offset: item.size, mtime: item.mtime });
+            continue;
+          }
+          const start = Math.max(0, item.size - INITIAL_MSG_BYTES);
+          batch.push(
+            ...this.readLogChunk(item.file, start, item.size, {
+              skipFirstPartial: start > 0,
+              backfill: true,
+              parser: parseMessageLine,
+            }),
+          );
+          this.msgState.set(item.file, { offset: item.size, mtime: item.mtime });
+        } else {
+          batch.push(...this.readLogChunk(item.file, 0, item.size, { parser: parseMessageLine }));
+          this.msgState.set(item.file, { offset: item.size, mtime: item.mtime });
+        }
+        continue;
+      }
+
+      if (item.size < known.offset) known.offset = 0; // 文件被截断/清理
+      if (item.size === known.offset && item.mtime === known.mtime) continue;
+
+      batch.push(
+        ...this.readLogChunk(item.file, known.offset, item.size, { parser: parseMessageLine }),
+      );
+      known.offset = item.size;
+      known.mtime = item.mtime;
+    }
+
+    if (batch.length > 0) {
+      const seen = new Set();
+      const sorted = batch
+        .filter((e) => {
+          const k = `${e.file}|${e.ts}|${e.text.slice(0, 50)}`;
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .sort((a, b) => a.ts - b.ts);
+      this.store.addEvents(sorted);
+      this.status('messages', true, `${files.length} 个运行日志 · 实时步骤 ${sorted.length} 条`);
+    }
+  }
+
   /**
    * 读取 [start, end) 区间，按行解析。
    * 使用 StringDecoder 保证多字节字符不被截断。
+   * parser 默认按 MaaFramework 文本日志解析，messages 日志传入 parseMessageLine。
    */
-  readLogChunk(file, start, end, { skipFirstPartial = false, backfill = false } = {}) {
+  readLogChunk(file, start, end, { skipFirstPartial = false, backfill = false, parser = parseLine } = {}) {
     if (end <= start) return [];
     const size = end - start;
     const buf = Buffer.alloc(size);
@@ -358,7 +448,7 @@ class Monitor {
     for (let i = startIdx; i < lines.length; i += 1) {
       const line = lines[i];
       if (backfill && line.length > 4000) continue;
-      const ev = parseLine(line, path.basename(file));
+      const ev = parser(line, path.basename(file));
       if (ev) events.push(ev);
     }
     return events;
@@ -416,4 +506,4 @@ class Monitor {
   }
 }
 
-module.exports = { Monitor, LOG_FILE_RE, PERF_FILE_RE };
+module.exports = { Monitor, LOG_FILE_RE, MESSAGE_FILE_RE, PERF_FILE_RE };

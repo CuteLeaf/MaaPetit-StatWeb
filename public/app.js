@@ -80,6 +80,7 @@ function currentTheme() {
 function syncPalette() {
   C = PALETTE[currentTheme()];
   RARITY = {
+    radiant: { color: 'url(#radiantGrad)', label: '焕彩', rainbow: true },
     gold: { color: C.gold, label: '金色' },
     purple: { color: C.purple, label: '紫色' },
     normal: { color: C.mintDim, label: '普通' },
@@ -100,6 +101,15 @@ const fmt = (n) => (Number(n) || 0).toLocaleString('zh-CN');
 function pct(n, digits = 1) {
   if (n === null || n === undefined || Number.isNaN(Number(n))) return '—';
   return `${Number(n).toFixed(digits)}%`;
+}
+
+/** 占比很小时（如焕彩 1/5218）四舍五入会变成 0.0%，这里改显示「<0.1%」，避免误读成没有 */
+function pctSmall(n, digits = 1) {
+  if (n === null || n === undefined || Number.isNaN(Number(n))) return '—';
+  const v = Number(n);
+  const unit = 10 ** -digits;
+  if (v > 0 && v < unit / 2) return `<${Number(unit).toFixed(digits)}%`;
+  return `${v.toFixed(digits)}%`;
 }
 
 function num1(n) {
@@ -213,8 +223,10 @@ function dailyChart(el, series, opts = {}) {
   // 柱子太多时只保留最近 16 根，避免挤成一片
   const data = list.length > 16 ? list.slice(-16) : list;
   const W = measure(el, 660);
-  const H = 214;
-  const pad = { l: 34, r: 8, t: 14, b: 26 };
+  // 容器在 flex 布局里会被左侧同高的「稀有度」面板撑开，按实际可用高度铺满，避免底部留白
+  const boxH = el && el.clientHeight ? el.clientHeight : 0;
+  const H = Math.max(200, Math.min(560, boxH));
+  const pad = { l: 34, r: 8, t: 14, b: 20 };
   const iw = W - pad.l - pad.r;
   const ih = H - pad.t - pad.b;
   const max = niceMax(Math.max(...data.map((d) => d.catches || 0)));
@@ -235,9 +247,10 @@ function dailyChart(el, series, opts = {}) {
   data.forEach((d, i) => {
     const cx = pad.l + slot * i + slot / 2;
     const x = cx - barW / 2;
-    const normal = Math.max(0, (d.catches || 0) - (d.gold || 0) - (d.purple || 0));
+    const normal = Math.max(0, (d.catches || 0) - (d.gold || 0) - (d.purple || 0) - (d.radiant || 0));
     const segs = [
       { v: normal, c: RARITY.normal.color },
+      { v: d.radiant || 0, c: RARITY.radiant.color },
       { v: d.purple || 0, c: RARITY.purple.color },
       { v: d.gold || 0, c: RARITY.gold.color },
     ];
@@ -253,7 +266,7 @@ function dailyChart(el, series, opts = {}) {
         opacity="${s.c === RARITY.normal.color ? 0.78 : 0.95}" rx="${isTop ? 2 : 0}"/>`;
       acc += h;
     });
-    const tip = `${d.full || d.label} · 钓获 ${d.catches}（普通 ${normal} / 紫 ${d.purple || 0} / 金 ${d.gold || 0}）\n抛竿 ${d.casts} · ${duration(d.durationSecs)}${d.perHour ? ` · ${num1(d.perHour)} 条/时` : ''}`;
+    const tip = `${d.full || d.label} · 钓获 ${d.catches}（普通 ${normal} / 焕彩 ${d.radiant || 0} / 紫 ${d.purple || 0} / 金 ${d.gold || 0}）\n抛竿 ${d.casts} · ${duration(d.durationSecs)}${d.perHour ? ` · ${num1(d.perHour)} 条/时` : ''}`;
     bars += `<g><title>${esc(tip)}</title>${rects}
       <rect x="${(cx - slot / 2).toFixed(1)}" y="${pad.t}" width="${slot.toFixed(1)}" height="${ih}" fill="transparent"/></g>`;
     if (i % labelStep === 0 || i === data.length - 1) {
@@ -269,11 +282,11 @@ function rarityChart(el, rarity, total) {
   const items = (rarity || []).filter((r) => r.count > 0);
   if (!items.length) return emptyChart('暂无数据');
   const W = measure(el, 320);
-  const H = 168;
+  const H = 148;
   const cx = W / 2;
-  const cy = 84;
-  const r = 56;
-  const sw = 11;
+  const cy = 72;
+  const r = 48;
+  const sw = 10;
   const Cc = 2 * Math.PI * r;
   const sum = items.reduce((a, b) => a + b.count, 0) || 1;
   let offset = 0;
@@ -282,36 +295,46 @@ function rarityChart(el, rarity, total) {
     const rawLen = (it.count / sum) * Cc;
     const gap = items.length > 1 ? 3 : 0;
     // 极小占比（如万分之一的金色）也给一段可见的最小弧，避免"看不见"
-    const drawLen = Math.max(rawLen - gap, 14);
+    const drawLen = Math.max(rawLen - gap, 12);
     arcs += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${(RARITY[it.key] || {}).color || C.mint}"
       stroke-width="${sw}" stroke-dasharray="${drawLen.toFixed(2)} ${(Cc - drawLen).toFixed(2)}"
       stroke-dashoffset="${(-offset).toFixed(2)}" stroke-linecap="round" transform="rotate(-90 ${cx} ${cy})" opacity="0.92">
-      <title>${esc(it.label)} ${fmt(it.count)} 条（${pct((it.count / sum) * 100)}）</title></circle>`;
+      <title>${esc(it.label)} ${fmt(it.count)} 条（${pctSmall((it.count / sum) * 100)}）</title></circle>`;
     offset += drawLen;
   });
 
   const legend = items
-    .map(
-      (it) => `<div class="lg">
-        <i style="background:${(RARITY[it.key] || {}).color || C.mint}"></i>
+    .map((it) => {
+      const meta = RARITY[it.key] || {};
+      const swatch = meta.rainbow ? '<i class="lg-rainbow"></i>' : `<i style="background:${meta.color || C.mint}"></i>`;
+      return `<div class="lg">
+        ${swatch}
         <span>${esc(it.label)}</span>
         <b>${fmt(it.count)}</b>
-        <em>${pct((it.count / sum) * 100)}</em>
-      </div>`,
-    )
+        <em>${pctSmall((it.count / sum) * 100)}</em>
+      </div>`;
+    })
     .join('');
 
+  const defs = `<defs><linearGradient id="radiantGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <stop offset="0%" stop-color="#ff5f6d"/>
+    <stop offset="25%" stop-color="#ffc371"/>
+    <stop offset="50%" stop-color="#6ee7cf"/>
+    <stop offset="75%" stop-color="#60a5fa"/>
+    <stop offset="100%" stop-color="#c084fc"/>
+  </linearGradient></defs>`;
+
   return `${svgOpen(W, H)}
-    ${arcs}
+    ${defs}${arcs}
     <text x="${cx}" y="${cy - 1}" text-anchor="middle" fill="${C.text}" font-size="19" font-weight="640" letter-spacing="-0.5">${fmt(total)}</text>
     <text x="${cx}" y="${cy + 15}" text-anchor="middle" fill="${C.text3}" font-size="9.5">累计钓获</text>
   </svg><div class="legend">${legend}</div>`;
 }
 
 /** 鱼种排行：标签形式，按次数降序 */
-function fishTags(fish) {
+function fishTags(fish, unidCount) {
   const items = fish || [];
-  if (!items.length) return emptyChart('该区间还没有鱼种记录');
+  if (!items.length && !unidCount) return emptyChart('该区间还没有鱼种记录');
 
   const tags = items
     .map((f) => {
@@ -320,12 +343,19 @@ function fishTags(fish) {
       const bits = [`${f.name} · ${fmt(f.count)} 条（${meta.label}`];
       if (f.share) bits.push(` · ${f.share}%`);
       bits.push('）');
+      if (f.radiantCount) bits.push(` · 焕彩 ${fmt(f.radiantCount)} 条`);
       if (f.lastCaughtAt) bits.push(` · 最近 ${hhmm(f.lastCaughtAt)}`);
-      return `<span class="fish-tag ${rarity}" title="${esc(bits.join(''))}"><i></i><span>${esc(f.name)}</span><b>${fmt(f.count)}</b></span>`;
+      const radiantBadge = f.radiantCount
+        ? `<em class="radiant-badge" title="焕彩个体 ${fmt(f.radiantCount)} 条">✦${fmt(f.radiantCount)}</em>`
+        : '';
+      return `<span class="fish-tag ${rarity}${f.radiantCount ? ' has-radiant' : ''}" title="${esc(bits.join(''))}"><i></i><span>${esc(f.name)}</span><b>${fmt(f.count)}</b>${radiantBadge}</span>`;
     })
     .join('');
+  const unidTag = unidCount
+    ? `<span class="fish-tag unid" title="未识别个体 ${fmt(unidCount)} 条"><i></i><span>未识别</span><b>${fmt(unidCount)}</b></span>`
+    : '';
 
-  return `<div class="fish-tags">${tags}</div>`;
+  return `<div class="fish-tags">${tags}${unidTag}</div>`;
 }
 
 /** 单场效率折线 */
@@ -560,15 +590,19 @@ function renderCalendar() {
     const key = `${month}-${String(d).padStart(2, '0')}`;
     const sc = f.scopes[`day:${key}`];
     const has = !!(sc && !sc.empty);
+    const radiant = has ? sc.totals.radiant || 0 : 0;
     const cls = [
       'cal-day',
       has ? 'has' : '',
+      radiant > 0 ? 'has-radiant' : '',
       key === todayKey ? 'today' : '',
       state.range === `day:${key}` ? 'active' : '',
     ]
       .filter(Boolean)
       .join(' ');
-    const tip = has ? ` title="${key} · ${fmt(sc.totals.catches)} 条 · ${sc.totals.sessions} 场"` : '';
+    const tip = has
+      ? ` title="${key} · ${fmt(sc.totals.catches)} 条 · ${sc.totals.sessions} 场${radiant > 0 ? ` · 焕彩 ${fmt(radiant)} 条` : ''}"`
+      : '';
     cells += `<button type="button" class="${cls}" data-date="${key}"${tip}${has ? '' : ' disabled'}>
       <span class="cd-num">${d}</span>${has ? `<span class="cd-val">${fmt(sc.totals.catches)}</span>` : ''}
     </button>`;
@@ -588,10 +622,10 @@ function renderStats() {
   const split = sc.raritySplit || { gold: t.gold, purple: t.purple };
   const items = [
     { v: fmt(t.casts), u: '次', k: '抛竿', s: `平均每场 ${fmt(Math.round(t.casts / Math.max(1, t.sessions)))} 次` },
-    { v: pct(d.hookRate), u: '', k: '上钩率', s: `逃脱 ${fmt(t.escaped)} · 超时 ${fmt(t.timeouts)}` },
-    { v: fmt(split.gold), u: '条', k: '金色', s: `占比 ${pct(d.goldRate)}` },
-    { v: fmt(split.purple), u: '条', k: '紫色', s: `占比 ${pct(d.purpleRate)}` },
-    { v: duration(t.durationSecs), u: '', k: '累计时长', s: `平均每场 ${duration(d.avgSessionSecs)}` },
+    { v: pct(d.hookRate), u: '', k: '上钩率', s: `跑鱼 ${fmt(t.escaped)} · 超时 ${fmt(t.timeouts)}` },
+    { v: fmt(split.gold), u: '条', k: '金色', s: `金边 ${fmt(t.goldRarity)} · 焕彩 ${fmt(t.radiant)}` },
+    { v: fmt(split.purple), u: '条', k: '紫色', s: `占比 ${pct(d.purpleRate)} · 新图鉴 ${fmt(t.newFish)}` },
+    { v: duration(t.durationSecs), u: '', k: '累计时长', s: `进食 ${fmt(t.eats)} 次 · 均 ${duration(d.avgSessionSecs)}` },
     { v: fmt(d.speciesCount), u: '种', k: '鱼种', s: `最佳 ${num1(t.bestPerHour)}/时${d.activeDays > 1 ? ` · ${d.activeDays} 天` : ''}` },
   ];
   setHtml(
@@ -614,12 +648,28 @@ function renderCharts() {
 
   const titles = { today: '今日渔获', week: '近 7 天渔获', all: '全部渔获' };
   setHtml($('dailyTitle'), titles[sc.key] || '渔获');
-  setHtml($('chartDaily'), dailyChart($('chartDaily'), sc.series, {
-    emptyText: sc.key === 'today' ? '今日还没有渔获，试试切换到近 7 天' : '该区间还没有渔获',
-  }));
+  const drawDaily = () =>
+    setHtml($('chartDaily'), dailyChart($('chartDaily'), sc.series, {
+      emptyText: sc.key === 'today' ? '今日还没有渔获，试试切换到近 7 天' : '该区间还没有渔获',
+    }));
+  drawDaily();
   setHtml($('chartRarity'), rarityChart($('chartRarity'), sc.rarity, sc.totals.catches));
-  setHtml($('chartFish'), fishTags(sc.fish));
+  setHtml($('chartFish'), fishTags(sc.fish, sc.totals.unidentified));
   renderMini();
+
+  // 同一行的「稀有度」面板先渲染完，这一行的高度才定格；此时按实际高度重绘柱状图，
+  // 否则柱状图仍是按旧高度画的，底下会空一块。
+  const dailyEl = $('chartDaily');
+  if (dailyEl && typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      const h = Math.round(dailyEl.clientHeight || 0);
+      if (h > 0 && Math.abs(h - Number(dailyEl.dataset.h || 0)) > 4) {
+        dailyEl.dataset.h = String(h);
+        dailyEl.__html = null;
+        drawDaily();
+      }
+    });
+  }
 
   setHtml($('rarityTotal'), fmt(sc.totals.catches));
   const note = $('dailyNote');
@@ -691,20 +741,30 @@ function renderSessions() {
         : hhmm(s.startedAt);
 
       const bits = [];
+      // 焕彩比金色更稀有一档，排在最前
+      if (s.radiant) bits.push(`<span class="sd-radiant">焕彩 ${fmt(s.radiant)} 条</span>`);
       if (s.rarityGold) bits.push(`<span class="sd-gold">金色 ${fmt(s.rarityGold)} 条</span>`);
       if (s.rarityPurple) bits.push(`<span class="sd-purple">紫色 ${fmt(s.rarityPurple)} 条</span>`);
-      if (s.newFish) bits.push(`<span>新鱼 ${fmt(s.newFish)} 种</span>`);
+      if (s.goldRarity) bits.push(`<span class="sd-goldrarity">金边 ${fmt(s.goldRarity)} 条</span>`);
+      if (s.newFish) bits.push(`<span>新图鉴 ${fmt(s.newFish)} 次</span>`);
+      if (s.eats) bits.push(`<span>进食 ${fmt(s.eats)} 次</span>`);
       if (s.escaped) bits.push(`<span>跑鱼 ${fmt(s.escaped)} 次</span>`);
       if (s.timeouts) bits.push(`<span>超时 ${fmt(s.timeouts)} 次</span>`);
 
       const all = s.fish || [];
       const shown = all.slice(0, 26);
       const fishTags = shown
-        .map(
-          (f) => `<span class="sf-tag ${f.rarity}"><i></i>${esc(f.name)} <b>×${fmt(f.count)}</b></span>`,
-        )
+        .map((f) => {
+          const badge = f.radiantCount
+            ? `<em class="radiant-badge" title="焕彩个体 ${fmt(f.radiantCount)} 条">✦${fmt(f.radiantCount)}</em>`
+            : '';
+          return `<span class="sf-tag ${f.rarity}${f.radiantCount ? ' has-radiant' : ''}"><i></i>${esc(f.name)} <b>×${fmt(f.count)}</b>${badge}</span>`;
+        })
         .join('');
       const more = all.length > shown.length ? `<span class="sf-more">等 ${all.length} 种</span>` : '';
+      const unidTag = s.unidentified
+        ? `<span class="sf-tag unid"><i></i>未识别 <b>×${fmt(s.unidentified)}</b></span>`
+        : '';
 
       const detail = `<tr class="sess-detail${open ? '' : ' hidden'}" data-detail="${esc(s.id)}">
         <td colspan="8">
@@ -719,7 +779,7 @@ function renderSessions() {
             <span>效率 ${num1(s.perHour)} 条/小时</span>
             ${bits.join('')}
           </div>
-          <div class="sd-fish">${fishTags || '<span class="sf-more">本场没有鱼种记录</span>'}${more}</div>
+          <div class="sd-fish">${fishTags}${unidTag}${!fishTags && !unidTag ? '<span class="sf-more">本场没有鱼种记录</span>' : ''}${more}</div>
         </td>
       </tr>`;
 
@@ -728,7 +788,7 @@ function renderSessions() {
         <td class="sess-mode">${esc(s.modeLabel)}${tagOf(s)}</td>
         <td class="c">${duration(s.durationSecs, true)}</td>
         <td class="c">${fmt(s.casts)}</td>
-        <td class="c"><b>${fmt(s.catches)}</b></td>
+        <td class="c"><b>${fmt(s.catches)}</b>${s.radiant ? `<em class="radiant-badge row-badge" title="本场焕彩 ${fmt(s.radiant)} 条">✦${fmt(s.radiant)}</em>` : ''}</td>
         <td class="c">${s.escaped ? fmt(s.escaped) : 0}</td>
         <td class="c">${pct(s.hookRate)}</td>
         <td class="c">${num1(s.perHour)}</td>
@@ -742,7 +802,7 @@ function renderEvents() {
   const list = $('eventList');
   const evs = (state.data && state.data.events) || [];
   if (evs.length === 0) {
-    setHtml(list, `<li style="color:var(--text-3);font-size:11.5px;padding:16px 2px;list-style:none">暂无事件，启动任务后会实时出现</li>`);
+    setHtml(list, `<li style="color:var(--text-3);font-size:11.5px;padding:16px 2px;list-style:none">暂无运行日志，启动任务后会实时出现</li>`);
     return;
   }
   const cls = {
@@ -752,16 +812,24 @@ function renderEvents() {
     'task-fail': 'tl-fail',
     error: 'tl-error',
     warn: 'tl-warn',
+    fish: 'tl-fish',
+    stop: 'tl-stop',
+    fail: 'tl-fail',
+    done: 'tl-done',
+    log: 'tl-log',
   };
-  const html = evs
+  // 两个数据源（任务生命周期 + 运行步骤）合并后按时间排序，再取最近 60 条倒序显示
+  const ordered = evs
     .slice()
-    .reverse()
-    .slice(0, 40)
+    .sort((a, b) => (a.ts || 0) - (b.ts || 0))
+    .slice(-60)
+    .reverse();
+  const html = ordered
     .map(
-      (e) => `<li class="tl-item ${cls[e.kind] || ''}">
+      (e) => `<li class="tl-item ${cls[e.kind] || 'tl-log'}" title="${esc(e.text)}">
         <span class="tl-dot"></span>
         <div class="tl-body">
-          <div class="tl-title">${esc(e.title)}${e.instance ? `<span>${esc(e.instance)}</span>` : ''}</div>
+          <div class="tl-title">${esc(e.title)}${e.actionLabel || e.instance ? `<span>${esc(e.actionLabel || e.instance)}</span>` : ''}</div>
           <div class="tl-text">${esc(e.text)}</div>
         </div>
         <time>${esc(e.time || '')}</time>
@@ -769,7 +837,7 @@ function renderEvents() {
     )
     .join('');
   setHtml(list, html);
-  setHtml($('eventNote'), `最近 ${Math.min(40, evs.length)} 条`);
+  setHtml($('eventNote'), `实时运行日志 · 最近 ${ordered.length} 条`);
 }
 
 function renderAlerts() {

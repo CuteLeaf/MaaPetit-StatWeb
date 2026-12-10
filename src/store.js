@@ -2,7 +2,7 @@
 
 const EventEmitter = require('node:events');
 
-const MAX_EVENTS = 500;
+const MAX_EVENTS = 1000;
 const MAX_ERRORS = 30;
 
 /**
@@ -105,7 +105,7 @@ class Store extends EventEmitter {
       meta: this.meta,
       fishing: this.fishing,
       perf: this.perf,
-      events: this.events.slice(-120),
+      events: this.events.slice(-200),
       errors: this.errors,
       counters: this.counters,
       generatedAt: new Date().toISOString(),

@@ -768,6 +768,7 @@ main {
 }
 
 .cal-day {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -801,6 +802,22 @@ main {
 
 .cd-val { font-size: 9.5px; color: var(--text-3); font-variant-numeric: tabular-nums; line-height: 1.2; }
 .cal-day.active .cd-val { color: var(--tag-run-fg); }
+
+/* 当天出过焕彩：右上角彩虹星标 */
+.cal-day.has-radiant::after {
+  content: "✦";
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: 9px;
+  line-height: 1;
+  background: linear-gradient(135deg, #ff5f6d 0%, #ffc371 25%, #6ee7cf 50%, #60a5fa 75%, #c084fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  pointer-events: none;
+}
 
 @media (max-width: 760px) {
   .calendar { padding: 10px 10px 12px; }
@@ -870,6 +887,8 @@ main {
 
 .fish-tag.gold b { color: var(--gold); }
 .fish-tag.purple b { color: var(--purple); }
+.fish-tag.unid i { background: var(--text-3); }
+.fish-tag.unid b { color: var(--text-3); }
 
 /* 图例 */
 
@@ -888,6 +907,9 @@ main {
 
 .lg:hover { background: var(--hover-soft); }
 .lg i { width: 7px; height: 7px; border-radius: 2px; }
+.lg i.lg-rainbow {
+  background: linear-gradient(135deg, #ff5f6d 0%, #ffc371 25%, #6ee7cf 50%, #60a5fa 75%, #c084fc 100%);
+}
 .lg b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .lg em { font-style: normal; color: var(--text-3); font-size: 10.5px; min-width: 44px; text-align: right; }
 
@@ -989,6 +1011,15 @@ main {
 .sd-line.sub { padding-top: 0; color: var(--text-3); }
 .sd-gold { color: var(--gold); }
 .sd-purple { color: var(--purple); }
+.sd-radiant {
+  font-weight: 600;
+  background: linear-gradient(90deg, #ff5f6d 0%, #ffc371 25%, #6ee7cf 50%, #60a5fa 75%, #c084fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+.sd-goldrarity { color: var(--gold); }
 
 .sd-fish {
   display: flex;
@@ -1031,6 +1062,32 @@ main {
 
 .sf-tag.gold b { color: var(--gold); }
 .sf-tag.purple b { color: var(--purple); }
+.sf-tag.unid i { background: var(--text-3); }
+.sf-tag.unid b { color: var(--text-3); }
+
+/* 焕彩个体角标：金色/紫色鱼也可能带焕彩，用独立标记（彩虹字，不加底色胶囊） */
+.radiant-badge {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0;
+  margin-left: 3px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+  background: linear-gradient(100deg, #ff5f6d 0%, #ffc371 22%, #6ee7cf 50%, #60a5fa 78%, #c084fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* 最近会话行内的焕彩标记：不用展开就能看到 */
+.radiant-badge.row-badge {
+  margin-left: 5px;
+  font-size: 10px;
+  vertical-align: 0;
+}
 
 .sf-more {
   align-self: center;
@@ -1095,6 +1152,8 @@ main {
 .tl-start .tl-dot { background: var(--mint); box-shadow: 0 0 0 3px var(--glow-mint); }
 .tl-done .tl-dot { background: var(--blue); box-shadow: 0 0 0 3px var(--glow-blue); }
 .tl-stop .tl-dot { background: var(--text-3); }
+.tl-fish .tl-dot { background: var(--mint); box-shadow: 0 0 0 3px var(--glow-mint); }
+.tl-log .tl-dot { background: var(--blue); opacity: 0.75; }
 .tl-fail .tl-dot, .tl-error .tl-dot { background: var(--coral); box-shadow: 0 0 0 3px var(--glow-coral); }
 .tl-warn .tl-dot { background: var(--amber); }
 
@@ -1119,12 +1178,15 @@ main {
 
 .tl-text {
   font-size: 10.5px;
-  color: var(--text-3);
+  color: var(--text-2);
   font-family: ui-monospace, "SF Mono", Consolas, monospace;
   margin-top: 1px;
+  white-space: normal;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tl-item time {

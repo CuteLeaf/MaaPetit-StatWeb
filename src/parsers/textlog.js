@@ -15,8 +15,8 @@ const TASK_PATTERNS = [
   { kind: 'task-submit', re: /任务已提交/ },
 ];
 
-/** 噪音：调度器轮询、配置重复保存等 */
-const NOISE_RE = /^\[调度器\]|跳过本客户端自身触发|保存配置|配置保存成功|已清空前端日志展示|收到 state-changed/;
+/** 噪音：调度器轮询、配置重复保存、停止流程的中间步骤等 */
+const NOISE_RE = /^\[调度器\]|跳过本客户端自身触发|保存配置|配置保存成功|已清空前端日志展示|收到 state-changed|停止任务请求已发送|停止 Agent|销毁实例|停止实例|\[task-stop#|MaaFramework 版本|获取 MaaFramework|检查 MaaFramework|控制器配置|Agent 配置|资源加载请求已发送|控制器连接请求已发送|加载资源|创建实例/;
 
 function toLocalTs(y, mo, d, h, mi, s, ms) {
   return new Date(

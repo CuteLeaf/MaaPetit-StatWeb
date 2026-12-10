@@ -108,9 +108,16 @@ function normalizeSession(s) {
   }
 
   // 完整鱼种清单（展开详情时展示，按数量降序）
+  const srf = s.radiant_fish || {};
   const allFish = Object.entries(s.fish || {})
-    .map(([name, count]) => ({ name, count: num(count), rarity: fr[name] || 'normal' }))
-    .sort((a, b) => RARITY_RANK[a.rarity] - RARITY_RANK[b.rarity] || b.count - a.count);
+    .map(([name, count]) => ({ name, count: num(count), rarity: fr[name] || 'normal', radiantCount: num(srf[name]) }))
+    // 先按稀有度分档（金→紫→普通），同档内带焕彩的排第一，再看数量
+    .sort(
+      (a, b) =>
+        RARITY_RANK[a.rarity] - RARITY_RANK[b.rarity] ||
+        (b.radiantCount > 0 ? 1 : 0) - (a.radiantCount > 0 ? 1 : 0) ||
+        b.count - a.count,
+    );
 
   return {
     id: s.id || s.session_id || `${s.started_at}-${s.mode}`,
@@ -130,9 +137,14 @@ function normalizeSession(s) {
     rarityGold,
     rarityPurple,
     goldRarity: num(s.gold_rarity_catches),
+    radiant: num(s.radiant_catches),
+    radiantFish: Object.entries(s.radiant_fish || {})
+      .map(([name, count]) => ({ name, count: num(count) }))
+      .sort((a, b) => b.count - a.count),
     newFish: num(s.new_catches),
     unidentified: num(s.unidentified_catches),
     eats: num(s.eats),
+    redPauses: num(s.red_pauses),
     escaped: num(s.escaped),
     timeouts: num(s.timeouts),
     perHour: perHour(s.catches, duration),
@@ -162,15 +174,18 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
     gold: 0,
     purple: 0,
     goldRarity: 0,
+    radiant: 0,
     newFish: 0,
     unidentified: 0,
     eats: 0,
+    redPauses: 0,
     escaped: 0,
     timeouts: 0,
     durationSecs: 0,
   };
   const fishCount = {};
   const fishLast = {};
+  const fishRadiant = {};
   const byMode = {};
   const sessions = [];
   const series = [];
@@ -191,6 +206,7 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
     t.gold += num(s.gold_catches);
     t.purple += num(s.purple_catches);
     t.goldRarity += num(s.gold_rarity_catches);
+    t.radiant += num(s.radiant_catches);
     t.newFish += num(s.new_catches);
     t.unidentified += num(s.unidentified_catches);
     t.eats += num(s.eats);
@@ -219,9 +235,12 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
           catches: 0,
           gold: 0,
           purple: 0,
+          goldRarity: 0,
+          radiant: 0,
           escaped: 0,
           timeouts: 0,
           eats: 0,
+          redPauses: 0,
           newFish: 0,
           durationSecs: 0,
           lastRunAt: null,
@@ -234,9 +253,12 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
       m.catches += num(mv.catches);
       m.gold += num(mv.gold_catches);
       m.purple += num(mv.purple_catches);
+      m.goldRarity += num(mv.gold_rarity_catches);
+      m.radiant += num(mv.radiant_catches);
       m.escaped += num(mv.escaped);
       m.timeouts += num(mv.timeouts);
       m.eats += num(mv.eats);
+      m.redPauses += num(mv.red_pauses);
       m.newFish += num(mv.new_catches);
       m.durationSecs += num(mv.duration_secs);
       if (mv.last_run_at && (!m.lastRunAt || mv.last_run_at > m.lastRunAt)) m.lastRunAt = mv.last_run_at;
@@ -246,6 +268,8 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
       for (const raw of day.sessions) {
         const sess = normalizeSession(raw);
         sessions.push(sess);
+        for (const rf of sess.radiantFish) fishRadiant[rf.name] = (fishRadiant[rf.name] || 0) + rf.count;
+        t.redPauses += sess.redPauses;
         if (sess.perHour && sess.perHour > bestPerHour) bestPerHour = sess.perHour;
       }
     }
@@ -257,13 +281,15 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
       sessions: num(s.sessions),
       casts: num(s.casts),
       catches: num(s.catches),
-      gold: dayGold,
-      purple: dayPurple,
-      escaped: num(s.escaped),
-      timeouts: num(s.timeouts),
-      durationSecs: num(s.duration_secs),
-      perHour: perHour(s.catches, s.duration_secs),
-    });
+        gold: dayGold,
+        purple: dayPurple,
+        goldRarity: num(s.gold_rarity_catches),
+        radiant: num(s.radiant_catches),
+        escaped: num(s.escaped),
+        timeouts: num(s.timeouts),
+        durationSecs: num(s.duration_secs),
+        perHour: perHour(s.catches, s.duration_secs),
+      });
   }
 
   sessions.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
@@ -315,6 +341,8 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
         catches: s.catches,
         gold: s.rarityGold,
         purple: s.rarityPurple,
+        goldRarity: s.goldRarity,
+        radiant: s.radiant,
         escaped: s.escaped,
         timeouts: s.timeouts,
         durationSecs: s.durationSecs,
@@ -334,10 +362,16 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
         count,
         rarity,
         rarityLabel: RARITY_LABELS[rarity] || '普通',
+        radiantCount: fishRadiant[name] || 0,
         lastCaughtAt: fishLast[name] || null,
       };
     })
-    .sort((a, b) => RARITY_RANK[a.rarity] - RARITY_RANK[b.rarity] || b.count - a.count)
+    .sort(
+      (a, b) =>
+        RARITY_RANK[a.rarity] - RARITY_RANK[b.rarity] ||
+        (b.radiantCount > 0 ? 1 : 0) - (a.radiantCount > 0 ? 1 : 0) ||
+        b.count - a.count,
+    )
     .map((f, i, arr) => {
       const total = arr.reduce((a, b) => a + b.count, 0) || 1;
       return { ...f, share: Math.round((f.count / total) * 1000) / 10 };
@@ -360,10 +394,16 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
     activeDays: dayKeys.length,
   };
 
+  // 稀有度环：焕彩 / 金 / 紫 / 普通 四段互斥。
+  // 焕彩比金色更稀有，排在金色前面；它是独立识别的一类（当前数据里焕彩鱼都属普通），
+  // 从普通里扣出，保证总和守恒。
+  const radiantCount = t.radiant;
+  const normalCount = Math.max(0, t.catches - rarityGold - rarityPurple - radiantCount);
   const rarity = [
+    { key: 'radiant', label: '焕彩', count: radiantCount },
     { key: 'gold', label: '金色', count: rarityGold },
     { key: 'purple', label: '紫色', count: rarityPurple },
-    { key: 'normal', label: '普通', count: Math.max(0, t.catches - rarityGold - rarityPurple) },
+    { key: 'normal', label: '普通', count: normalCount },
   ];
 
   const modes = Object.entries(byMode).map(([mode, m]) => ({
@@ -385,7 +425,7 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
     // 只看 summary 会误判成「今日暂无记录」
     empty: sessions.length === 0 && t.catches === 0 && t.sessions === 0,
     totals: { ...t, bestPerHour, activeDays: dayKeys.length, rarityGold, rarityPurple },
-    raritySplit: { gold: rarityGold, purple: rarityPurple, normal: Math.max(0, t.catches - rarityGold - rarityPurple) },
+    raritySplit: { gold: rarityGold, purple: rarityPurple, radiant: radiantCount, normal: normalCount },
     derived,
     fish: fishList,
     rarity,

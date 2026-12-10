@@ -25,7 +25,7 @@ MaaPetit 最新版本已内置Web服务自带数据统计看版，该面板随�
 
 ## 下载 & 运行
 
-1. 到 [Releases](../../releases) 下载 `MaaPetitStat-v1.2.0.exe`（文件名带版本号）；
+1. 到 [Releases](../../releases) 下载 `MaaPetitStat-v1.3.0.exe`（文件名带版本号）；
 2. 双击运行，**第一次会弹出文件夹选择框**，选到你的 MaaPetit 安装目录（包含 `MaaPetit.exe` 或 `config` 文件夹的那一层）即可；
 3. 选择会记在 `maapetit-stat.config.json`，下次直接读取；如果目录被移动或删除，会提示重新选择；
 4. 控制台打印访问地址，浏览器自动打开。
@@ -39,7 +39,7 @@ MaaPetit 最新版本已内置Web服务自带数据统计看版，该面板随�
 也可以跳过弹窗，直接用命令行指定：
 
 ```bat
-MaaPetitStat-v1.2.0.exe --dir "D:\Tools\MaaPetit"
+MaaPetitStat-v1.3.0.exe --dir "D:\Tools\MaaPetit"
 ```
 
 > 注入 SEA blob 后 exe 的微软数字签名会失效，首次运行 SmartScreen 可能提示未知发布者，选择「更多信息 → 仍要运行」。
