@@ -99,12 +99,31 @@
         <button data-range="today" title="当前游戏日（06:00 换日）">今日</button>
         <button data-range="week">近 7 天</button>
       </div>
+
+      <!-- 账号（UID）切换：收起时只显示打码 UID，展开才显示完整 -->
+      <div class="acct-chip hidden" id="accountWrap">
+        <button type="button" class="acct-btn" id="accountBtn" aria-haspopup="listbox" aria-expanded="false" title="切换账号（UID）">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="5.4" r="2.6" stroke="currentColor" stroke-width="1.25"/>
+            <path d="M2.8 13.4c.6-2.4 2.6-3.6 5.2-3.6s4.6 1.2 5.2 3.6" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+          </svg>
+          <span id="accountLabel">—</span>
+          <svg class="acct-caret" width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="m4 6.2 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div class="acct-menu hidden" id="accountMenu" role="listbox" aria-label="选择账号"></div>
+      </div>
+
+      <span class="tb-break" aria-hidden="true"></span>
+
       <div class="month-pick">
         <button type="button" class="mp-btn" id="monthPrev" aria-label="上个月">‹</button>
         <button type="button" class="mp-label" id="monthLabel" title="按整月统计">—</button>
         <button type="button" class="mp-btn" id="monthNext" aria-label="下个月">›</button>
       </div>
       <button type="button" class="btn-ghost cal-toggle" id="btnCalendar" aria-expanded="false">日历</button>
+      <span class="tb-break" aria-hidden="true"></span>
       <span class="day-hint" title="MaaPetit 按游戏时间换日：每天 06:00 才算第二天，[当天 06:00, 次日 06:00) 算同一天。面板的今日、近 7 天、日历均按此口径统计。">日期按游戏日 06:00 换日</span>
       <span class="tb-note" id="rangeNote">—</span>
     </div>

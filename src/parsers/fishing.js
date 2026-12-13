@@ -132,7 +132,8 @@ function normalizeSession(s) {
     stopReason: s.stop_reason || null,
     casts: num(s.casts),
     catches: num(s.catches),
-    gold: num(s.gold_catches),
+    // 注意：gold_catches 是「金边」（瞄准品质），gold_rarity_catches 才是「金色品质」稀有度
+    goldEdge: num(s.gold_catches),
     purple: num(s.purple_catches),
     rarityGold,
     rarityPurple,
@@ -171,7 +172,7 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
     completedSessions: 0,
     casts: 0,
     catches: 0,
-    gold: 0,
+    goldEdge: 0,
     purple: 0,
     goldRarity: 0,
     radiant: 0,
@@ -203,7 +204,7 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
     t.completedSessions += num(s.completed_sessions);
     t.casts += num(s.casts);
     t.catches += num(s.catches);
-    t.gold += num(s.gold_catches);
+    t.goldEdge += num(s.gold_catches);
     t.purple += num(s.purple_catches);
     t.goldRarity += num(s.gold_rarity_catches);
     t.radiant += num(s.radiant_catches);
@@ -233,7 +234,7 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
           completed: 0,
           casts: 0,
           catches: 0,
-          gold: 0,
+          goldEdge: 0,
           purple: 0,
           goldRarity: 0,
           radiant: 0,
@@ -251,7 +252,7 @@ function buildScope({ key, label, dayKeys, daysRaw, rarityIndex, latestStartedAt
       m.completed += num(mv.completed);
       m.casts += num(mv.casts);
       m.catches += num(mv.catches);
-      m.gold += num(mv.gold_catches);
+      m.goldEdge += num(mv.gold_catches);
       m.purple += num(mv.purple_catches);
       m.goldRarity += num(mv.gold_rarity_catches);
       m.radiant += num(mv.radiant_catches);

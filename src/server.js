@@ -184,6 +184,13 @@ function createHttpServer(app) {
         return sendJson(res, result.ok ? 200 : 400, result);
       }
 
+      if (req.method === 'POST' && pathname === '/api/account') {
+        if (!local) return sendJson(res, 403, { ok: false, error: '仅允许在运行本程序的电脑上切换账号' });
+        const body = await readBody(req);
+        const result = await app.switchAccount(body.name || body.account || body.key);
+        return sendJson(res, result.ok ? 200 : 400, result);
+      }
+
       if (req.method === 'POST' && pathname === '/api/rescan') {
         if (!local) return sendJson(res, 403, { ok: false, error: '仅允许本机操作' });
         const result = await app.rescan();

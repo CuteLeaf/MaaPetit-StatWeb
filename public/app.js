@@ -103,6 +103,22 @@ function pct(n, digits = 1) {
   return `${Number(n).toFixed(digits)}%`;
 }
 
+/** 收起状态只露首尾、中间打码：100108781 -> 100***781 */
+function maskUid(uid) {
+  const s = String(uid || '').trim();
+  if (!s) return '—';
+  if (s.length <= 6) return s;
+  const mid = s.length - 6;
+  return `${s.slice(0, 3)}${'*'.repeat(Math.max(1, Math.min(3, mid)))}${s.slice(-3)}`;
+}
+
+function closeAccountMenu() {
+  const menu = $('accountMenu');
+  const btn = $('accountBtn');
+  if (menu) menu.classList.add('hidden');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
 /** 占比很小时（如焕彩 1/5218）四舍五入会变成 0.0%，这里改显示「<0.1%」，避免误读成没有 */
 function pctSmall(n, digits = 1) {
   if (n === null || n === undefined || Number.isNaN(Number(n))) return '—';
@@ -619,20 +635,58 @@ function renderStats() {
   const t = sc.totals;
   const d = sc.derived;
   // 稀有度口径：与鱼种标签、稀有度环保持一致
-  const split = sc.raritySplit || { gold: t.gold, purple: t.purple };
+  const split = sc.raritySplit || { gold: t.rarityGold ?? t.goldEdge, purple: t.purple };
+  // 副标题只放和本卡片同一口径的数据；其它指标（金边/焕彩/进食/最佳效率等）放到悬停提示，
+  // 避免"在金色下写焕彩、在时长下写进食"这种串类误导。
   const items = [
-    { v: fmt(t.casts), u: '次', k: '抛竿', s: `平均每场 ${fmt(Math.round(t.casts / Math.max(1, t.sessions)))} 次` },
-    { v: pct(d.hookRate), u: '', k: '上钩率', s: `跑鱼 ${fmt(t.escaped)} · 超时 ${fmt(t.timeouts)}` },
-    { v: fmt(split.gold), u: '条', k: '金色', s: `金边 ${fmt(t.goldRarity)} · 焕彩 ${fmt(t.radiant)}` },
-    { v: fmt(split.purple), u: '条', k: '紫色', s: `占比 ${pct(d.purpleRate)} · 新图鉴 ${fmt(t.newFish)}` },
-    { v: duration(t.durationSecs), u: '', k: '累计时长', s: `进食 ${fmt(t.eats)} 次 · 均 ${duration(d.avgSessionSecs)}` },
-    { v: fmt(d.speciesCount), u: '种', k: '鱼种', s: `最佳 ${num1(t.bestPerHour)}/时${d.activeDays > 1 ? ` · ${d.activeDays} 天` : ''}` },
+    {
+      v: fmt(t.casts),
+      u: '次',
+      k: '抛竿',
+      s: `平均每场 ${fmt(Math.round(t.casts / Math.max(1, t.sessions)))} 次`,
+      tip: `${fmt(t.sessions)} 场 · 累计抛竿 ${fmt(t.casts)} 次`,
+    },
+    {
+      v: pct(d.hookRate),
+      u: '',
+      k: '上钩率',
+      s: `跑鱼 ${fmt(t.escaped)} · 超时 ${fmt(t.timeouts)}`,
+      tip: `钓获 ${fmt(t.catches)} 条 / 抛竿 ${fmt(t.casts)} 次`,
+    },
+    {
+      v: fmt(split.gold),
+      u: '条',
+      k: '金色',
+      s: `占比 ${pct(d.goldRate)}`,
+      tip: `金色品质 ${fmt(split.gold)} 条 · 另：金边 ${fmt(t.goldEdge)} 条、焕彩 ${fmt(t.radiant)} 条`,
+    },
+    {
+      v: fmt(split.purple),
+      u: '条',
+      k: '紫色',
+      s: `占比 ${pct(d.purpleRate)}`,
+      tip: `紫色品质 ${fmt(split.purple)} 条`,
+    },
+    {
+      v: duration(t.durationSecs),
+      u: '',
+      k: '累计时长',
+      s: `平均每场 ${duration(d.avgSessionSecs)}`,
+      tip: `${fmt(t.sessions)} 场 · 平均每场 ${duration(d.avgSessionSecs)} · 进食 ${fmt(t.eats)} 次`,
+    },
+    {
+      v: fmt(d.speciesCount),
+      u: '种',
+      k: '鱼种',
+      s: t.newFish ? `新图鉴 ${fmt(t.newFish)} 种` : `最佳 ${num1(t.bestPerHour)}/时`,
+      tip: `共 ${fmt(d.speciesCount)} 种 · 新图鉴 ${fmt(t.newFish)} 次 · 最佳 ${num1(t.bestPerHour)} 条/时${d.activeDays > 1 ? ` · 活跃 ${d.activeDays} 天` : ''}`,
+    },
   ];
   setHtml(
     $('statRow'),
     items
       .map(
-        (i) => `<div class="stat">
+        (i) => `<div class="stat"${i.tip ? ` title="${esc(i.tip)}"` : ''}>
           <div class="v">${esc(i.v)}${i.u ? `<small>${esc(i.u)}</small>` : ''}</div>
           <div class="k">${esc(i.k)}</div>
           <div class="s">${esc(i.s)}</div>
@@ -745,7 +799,7 @@ function renderSessions() {
       if (s.radiant) bits.push(`<span class="sd-radiant">焕彩 ${fmt(s.radiant)} 条</span>`);
       if (s.rarityGold) bits.push(`<span class="sd-gold">金色 ${fmt(s.rarityGold)} 条</span>`);
       if (s.rarityPurple) bits.push(`<span class="sd-purple">紫色 ${fmt(s.rarityPurple)} 条</span>`);
-      if (s.goldRarity) bits.push(`<span class="sd-goldrarity">金边 ${fmt(s.goldRarity)} 条</span>`);
+      if (s.goldEdge) bits.push(`<span class="sd-goldrarity">金边 ${fmt(s.goldEdge)} 条</span>`);
       if (s.newFish) bits.push(`<span>新图鉴 ${fmt(s.newFish)} 次</span>`);
       if (s.eats) bits.push(`<span>进食 ${fmt(s.eats)} 次</span>`);
       if (s.escaped) bits.push(`<span>跑鱼 ${fmt(s.escaped)} 次</span>`);
@@ -934,6 +988,42 @@ function renderChrome() {
   setHtml($('dirValue'), shortDirLabel(meta.root, meta.version));
   const chip = $('btnDir');
   if (chip) chip.title = meta.root ? `当前：${meta.root}（点击切换）` : '点击选择数据目录';
+
+  // 账号（UID）切换：收起时只显示打码 UID，展开下拉才显示完整 UID
+  const acctWrap = $('accountWrap');
+  const acctBtn = $('accountBtn');
+  const acctMenu = $('accountMenu');
+  const accounts = (meta.accounts || []).slice();
+  if (acctWrap && acctBtn && acctMenu) {
+    const show = accounts.length > 1;
+    acctWrap.classList.toggle('hidden', !show);
+    if (!show) closeAccountMenu();
+    if (show) {
+      const hit = accounts.find((a) => a.key === meta.account) || accounts[0];
+      setHtml($('accountLabel'), maskUid(hit.name));
+      acctWrap.title = '';
+      acctBtn.title = `当前 UID：${hit.name}（${fmt(hit.catches)} 条 · ${fmt(hit.sessions)} 场）\n点击切换`;
+
+      const sig = accounts.map((a) => `${a.key}|${a.updatedAt}|${a.catches}`).join(',');
+      if (acctMenu.dataset.sig !== sig) {
+        acctMenu.dataset.sig = sig;
+        acctMenu.innerHTML = accounts
+          .map(
+            (a) => `<button type="button" role="option" class="acct-item${a.key === hit.key ? ' active' : ''}"
+              data-key="${esc(a.key)}" aria-selected="${a.key === hit.key}">
+              <span class="acct-uid">${esc(a.name)}</span>
+              <span class="acct-meta">${a.region ? `${esc(a.region)} · ` : ''}${fmt(a.catches)} 条 · ${fmt(a.sessions)} 场</span>
+            </button>`,
+          )
+          .join('');
+      }
+      Array.from(acctMenu.children).forEach((el) => {
+        const on = el.dataset.key === hit.key;
+        el.classList.toggle('active', on);
+        el.setAttribute('aria-selected', String(on));
+      });
+    }
+  }
 
   const parts = [];
   if (f && f.updatedAt) parts.push(`数据更新 ${hhmm(f.updatedAt)}（${timeAgo(Date.parse(f.updatedAt))}）`);
@@ -1292,6 +1382,44 @@ function bindUi() {
     } finally {
       e.currentTarget.disabled = false;
     }
+  });
+
+  // 账号（UID）：点开下拉才显示完整 UID，选择后切换数据源
+  $('accountBtn')?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const menu = $('accountMenu');
+    const btn = $('accountBtn');
+    if (!menu || !btn) return;
+    const willOpen = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !willOpen);
+    btn.setAttribute('aria-expanded', String(willOpen));
+  });
+
+  $('accountMenu')?.addEventListener('click', async (ev) => {
+    const item = ev.target.closest('.acct-item');
+    if (!item) return;
+    const name = item.dataset.key;
+    closeAccountMenu();
+    try {
+      const res = await fetch('/api/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!data.ok) throw new Error(data.error || '切换失败');
+      await refresh();
+    } catch (err) {
+      setLive('error', `账号切换失败：${err.message}`);
+      await refresh();
+    }
+  });
+
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest('#accountWrap')) closeAccountMenu();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') closeAccountMenu();
   });
 
   $('brList')?.addEventListener('click', (ev) => {

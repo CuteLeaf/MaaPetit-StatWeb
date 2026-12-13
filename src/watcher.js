@@ -48,6 +48,8 @@ class Monitor {
     this.logPending = new Map();
     /** @type {Map<string, number>} 已解析的性能文件 mtime */
     this.perfSeen = new Map();
+    /** @type {Map<string, object>} 账号文件摘要缓存（按 mtime） */
+    this.accountCache = new Map();
     /** @type {Array<{file:string,data:object}>} */
     this.perfEntries = [];
 
@@ -74,7 +76,7 @@ class Monitor {
     this.scanMessages({ initial: true });
     this.scanPerformance({ initial: true });
 
-    this.watchDir(this.fishingDir, 'fishing');
+    this.watchDir(this.fishingDir, 'fishing', { recursive: true });
     this.watchDir(this.logDir, 'log');
     this.watchDir(this.messagesDir, 'messages');
     this.watchDir(this.perfDir, 'perf');
@@ -123,11 +125,11 @@ class Monitor {
     }
   }
 
-  watchDir(dir, kind) {
+  watchDir(dir, kind, { recursive = false } = {}) {
     const st = statSafe(dir);
     if (!st || !st.isDirectory()) return;
     try {
-      const w = fs.watch(dir, { persistent: true }, (event, filename) => {
+      const onEvent = (event, filename) => {
         if (!this.running) return;
         const key = `${kind}:${filename || '*'}`;
         if (this.debounceTimers.has(key)) clearTimeout(this.debounceTimers.get(key));
@@ -145,7 +147,19 @@ class Monitor {
             }
           }, 180),
         );
-      });
+      };
+
+      let w = null;
+      if (recursive) {
+        // Windows / macOS 支持递归监听；其它平台会抛错，回退成非递归 + 轮询兜底
+        try {
+          w = fs.watch(dir, { persistent: true, recursive: true }, onEvent);
+        } catch {
+          w = null;
+        }
+      }
+      if (!w) w = fs.watch(dir, { persistent: true }, onEvent);
+
       w.on('error', (err) => this.store.addError(`文件监听中断：${err.message}`, 'monitor'));
       this.watchers.push(w);
     } catch (err) {
@@ -180,15 +194,33 @@ class Monitor {
 
   // ---------------- 钓鱼统计 ----------------
 
+  // MaaPetit 0.2.6-beta 起把账号数据挪到 config/fishing_stats/<区域>/<账号>.json，
+  // 老版本直接放在 config/fishing_stats/*.json，这里两种都兼容（含一层子目录）。
   listFishingFiles() {
-    try {
-      return fs
-        .readdirSync(this.fishingDir)
-        .filter((f) => f.toLowerCase().endsWith('.json'))
-        .map((f) => path.join(this.fishingDir, f));
-    } catch {
-      return [];
-    }
+    const out = [];
+    const collect = (dir) => {
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const ent of entries) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          // 只下钻一层，避免扫到大目录；跳过明显的备份/导出目录
+          if (/^(backup|bak|export|旧|old)$/i.test(ent.name)) continue;
+          collect(full);
+          continue;
+        }
+        if (!/\.json$/i.test(ent.name)) continue;
+        // 迁移/备份产物不算当前数据
+        if (/migrated|\.bak|backup/i.test(ent.name)) continue;
+        out.push(full);
+      }
+    };
+    collect(this.fishingDir);
+    return out;
   }
 
   scanFishing({ initial = false } = {}) {
@@ -208,16 +240,17 @@ class Monitor {
       return;
     }
 
+    // 优先锁定上次读到的账号文件；新版本的文件名是纯账号号，而 account_key 形如 CN:100108781，
+    // 所以两种写法都要能匹配上。
     let target = files.find((f) => path.basename(f, '.json') === this.currentAccount);
+    if (!target && this.currentAccount) {
+      target = files.find((f) => String(this.currentAccount).endsWith(path.basename(f, '.json')));
+    }
     if (!target) {
-      // 选 updated_at 最新的一份账号数据
-      let best = null;
-      for (const f of files) {
-        const st = statSafe(f);
-        if (!st) continue;
-        if (!best || st.mtimeMs > best.mtimeMs) best = { file: f, mtimeMs: st.mtimeMs };
-      }
-      target = best ? best.file : files[0];
+      // 没锁定账号时，选「数据最新」的那份（按 updated_at，而不是文件 mtime，
+      // 否则刚复制出来的测试账号会抢走默认展示）
+      const first = this.describeAccounts()[0];
+      target = first ? first.file : files[0];
     }
 
     const st = statSafe(target);
@@ -244,12 +277,75 @@ class Monitor {
       this.lastFishingMtime = st.mtimeMs;
       this.lastFishingStamp = raw.updated_at || null;
       this.store.setFishing(model);
-      this.store.setMeta({ account: model.account, version: this.store.meta.version });
+      this.store.setMeta({ version: this.store.meta.version, ...this.accountMeta(model.account) });
       this.status('fishing', true, `${path.basename(target)} · ${model.updatedAt || '未知更新时间'}`);
     } catch (err) {
       this.status('fishing', false, err.message);
       this.store.addError(`钓鱼统计解析失败：${err.message}`, 'fishing');
     }
+  }
+
+  /** 列出可切换的账号（MaaPetit 0.2.6+ 按 UID 分文件存放） */
+  describeAccounts() {
+    const files = this.listFishingFiles();
+    const list = [];
+    for (const file of files) {
+      const st = statSafe(file);
+      if (!st) continue;
+      let info = this.accountCache.get(file);
+      if (!info || info.mtime !== st.mtimeMs) {
+        const raw = readJson(file, null);
+        if (!raw) continue;
+        const totals = raw.totals || {};
+        info = {
+          mtime: st.mtimeMs,
+          key: raw.account_key || path.basename(file, '.json'),
+          name: path.basename(file, '.json'),
+          updatedAt: raw.updated_at || null,
+          catches: Number(totals.total_catches) || 0,
+          sessions: Number(totals.total_sessions) || 0,
+        };
+        this.accountCache.set(file, info);
+      }
+      const dirName = path.basename(path.dirname(file));
+      list.push({
+        ...info,
+        file,
+        region: dirName === path.basename(this.fishingDir) ? null : dirName,
+      });
+    }
+    list.sort(
+      (a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || b.mtime - a.mtime,
+    );
+    return list;
+  }
+
+  /** 组装要写进 store.meta 的账号信息，未变化时不重复广播 */
+  accountMeta(currentKey) {
+    const accounts = this.describeAccounts();
+    const pick = currentKey && accounts.some((a) => a.key === currentKey) ? currentKey : accounts[0] && accounts[0].key;
+    const prev = this.store.meta;
+    const same =
+      prev.account === (pick || prev.account) &&
+      JSON.stringify(prev.accounts || []) === JSON.stringify(accounts);
+    if (same) return {};
+    return { account: pick || prev.account, accounts };
+  }
+
+  /** 切换到指定账号（key 形如 CN:100108781，也接受纯 UID） */
+  setAccount(name) {
+    const accounts = this.describeAccounts();
+    const hit =
+      accounts.find((a) => a.key === name) ||
+      accounts.find((a) => a.name === name) ||
+      accounts.find((a) => String(a.key).endsWith(`:${name}`));
+    if (!hit) return { ok: false, error: `未找到账号 ${name}` };
+    this.currentAccount = hit.key;
+    this.lastFishingMtime = 0;
+    this.lastFishingStamp = null;
+    this.store.setMeta({ account: hit.key, accounts });
+    this.scanFishing({ initial: true });
+    return { ok: true, account: hit.key, name: hit.name };
   }
 
   // ---------------- 文本日志 ----------------

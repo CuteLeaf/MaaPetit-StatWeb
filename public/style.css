@@ -242,6 +242,72 @@ body {
 .dir-chip:hover { border-color: var(--line-hi); color: var(--text); }
 .dir-chip svg { flex: none; opacity: 0.7; }
 
+/* 账号（UID）切换：收起只显示打码 UID，展开下拉才露完整 */
+.acct-chip { position: relative; display: inline-flex; }
+
+.acct-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s var(--ease);
+}
+.acct-btn:hover { border-color: var(--line-hi); }
+.acct-btn svg { flex: none; opacity: 0.7; }
+.acct-caret { transition: transform 0.16s var(--ease); }
+.acct-btn[aria-expanded="true"] .acct-caret { transform: rotate(180deg); }
+
+.acct-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 186px;
+  max-width: 260px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--line-hi);
+  background: var(--panel);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.acct-menu.hidden { display: none; }
+
+.acct-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.acct-item:hover { background: var(--hover-soft); }
+.acct-item.active { background: var(--track); }
+.acct-uid { font-size: 12px; font-variant-numeric: tabular-nums; }
+.acct-meta { font-size: 10.5px; color: var(--text-3); }
+
+/* 移动端换行控制：桌面隐藏，窄屏用来强制分行 */
+.tb-break { display: none; }
+
 .dir-chip span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -527,6 +593,7 @@ main {
 }
 
 .stat { position: relative; padding: 15px 20px; min-width: 0; }
+.stat[title] { cursor: help; }
 .stat + .stat { border-left: 1px solid var(--line); }
 
 .stat .v {
@@ -1089,6 +1156,24 @@ main {
   vertical-align: 0;
 }
 
+/* 焕彩鱼标签：只给胶囊描边加彩虹，底色保持和其它标签一致 */
+.fish-tag.has-radiant,
+.sf-tag.has-radiant { position: relative; border-color: transparent; }
+.fish-tag.has-radiant::after,
+.sf-tag.has-radiant::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(120deg, #ff5f6d 0%, #ffc371 22%, #6ee7cf 48%, #60a5fa 74%, #c084fc 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
 .sf-more {
   align-self: center;
   font-size: 10.5px;
@@ -1445,6 +1530,11 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(4px); }
 
   .top-right { width: 100%; gap: 6px; justify-content: space-between; }
 
+  /* 工具栏在窄屏分三行：区间+UID / 年月+日历 / 游戏日提示+统计 */
+  .toolbar { gap: 8px 10px; }
+  .acct-btn { height: 28px; padding: 0 8px 0 9px; font-size: 11px; }
+  .tb-break { display: block; flex-basis: 100%; height: 0; }
+
   /* 窄屏目录只保留图标，点开弹窗切换；完整路径在 tooltip 里 */
   .dir-chip { flex: none; width: 30px; height: 30px; padding: 0; justify-content: center; }
   .dir-chip span { display: none; }
@@ -1461,6 +1551,13 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(4px); }
   .panel { padding: 15px 15px 12px; }
   main { padding-top: 16px; }
   footer { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+
+/* 超窄屏（<=380px）再压缩一点，避免区间按钮和 UID 挤成两行 */
+@media (max-width: 380px) {
+  .seg-lg button { padding: 5px 10px; }
+  .acct-btn { padding: 0 7px; }
+  .acct-btn > svg:first-of-type { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

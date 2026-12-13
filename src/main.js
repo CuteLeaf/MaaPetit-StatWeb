@@ -270,7 +270,7 @@ class App {
     this.store.counters.perfSamples = 0;
 
     this.boundRoot = resolved.root;
-    this.store.setMeta({ root: resolved.root, inputDir: resolved.input, version: resolved.version });
+    this.store.setMeta({ root: resolved.root, inputDir: resolved.input, version: resolved.version, account: null, accounts: [] });
     this.startMonitor();
 
     const saved = saveConfig({ dir: resolved.root });
@@ -296,11 +296,24 @@ class App {
     this.monitor.logPending.clear();
     this.monitor.perfSeen.clear();
     this.monitor.perfEntries = [];
+    this.monitor.accountCache.clear();
     this.store.events = [];
     this.monitor.scanFishing({ initial: true });
     this.monitor.scanLogs({ initial: true });
     this.monitor.scanPerformance({ initial: true });
     return { ok: true };
+  }
+
+  /** 切换要展示的账号（UID） */
+  async switchAccount(name) {
+    if (!this.monitor) return { ok: false, error: '监听尚未启动' };
+    if (!name) return { ok: false, error: '未指定账号' };
+    const result = this.monitor.setAccount(name);
+    if (!result.ok) return result;
+    const saved = saveConfig({ lastAccount: result.account });
+    if (!saved.ok) this.store.addError(`配置保存失败：${saved.error}`, 'config');
+    console.log(`[${formatClock()}] 已切换账号 -> ${result.account}`);
+    return result;
   }
 
   browse(target) {
